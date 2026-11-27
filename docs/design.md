@@ -2650,6 +2650,54 @@ screen cuts it; the smear beside the stage panel's picture; a dialog over a blur
 stretched. Also not checked: where a 2D effect lands on a thing far to the side of a wide picture (the two seen are on
 things near the middle, and on them).
 
+**2026-11-27, 16:10: a figure's card.** Issue #25's fourth comment, a shot at 1920 x 1200 of a figure's card in the
+figure collection (town, Collection, a figure) next to a Switch shot of the same card: "the UI on the figure is wrong,
+and also the lighting". Seen again here (`work/runs/fig/`, RX 7900 XTX, headless, the launcher's build of 7b45734 with
+the renderer built from the tree, a copy of the player's save; `run.sh <name> <WxH> <s>` and `press.sh` steer a run by
+its shots, as w26's did; `fig169.png`, `fig1610.png`, `fix1610.png` the card at 1920 x 1080, at 1920 x 1200 before
+and after).
+
+- **The shape is right.** Text pitch, the card's height and the figure over the picture's width are those of the
+  Switch shot (0.031, 0.27 and 0.22 of the width in both): the layouts at their 16:9 shape at the whole width, as above.
+- **Two dark lines above the card and two below, only at 16:10.** A column through the blurred backdrop: at 16:9 one
+  soft shadow over the card's gold edge (values 224 to 187), at 16:10 two shadows stacked and the gold edge darkened
+  (110 to 42, the edge 106 to 56); below the card, none at 16:9 and two 18 and 30 rows under it at 16:10. A per-draw
+  log of what `plan` changes (`probe.patch`, not kept): six panes the width of the layout and 8 to 16 high, at y 304,
+  307, 158, 148, -348 and -358 (2000 x 10, 2000 x 8, 1994 x 16, 1974 x 16; programs `5cfce03bc8b25357` and
+  `67b731ab26e10f78`), heightened by 1.1111 as cutscene bars (`bar`: as wide as the layout, centred, no higher than an
+  eighth). On a wider picture widening such a pane changes nothing it shows; along y the heightening about the centre
+  takes it 17 to 40 units further out and makes it taller. The cutscene's bars, logged on a first start at the same
+  size: 1920 x 64 at -960, 32, moved by 509 and -509 (rows 477 to 541 and -477 to -541), both programs.
+- **Fixed** (`gpu/vk/kirby_wide.h` `reaches_end`, `plan`): along y a bar is heightened only when its pane, moved by its
+  matrix, reaches the layout's top or bottom (536 units or past); any other goes on through `plan` as a pane (these
+  six: no corner, no layer, left). A turned pane is no bar there. The wider picture's rule is as it was.
+- **Runs**: `x1610`, the card after the fix: the edge rows as at 16:9 (161 to 140 above, 225 then 240 below, against
+  175 to 140 and 226 then 241); `firstx` against `first`, a first start: the beach cutscene's bars 70 rows at the top
+  and the bottom edge in both, at presents 6600 to 7500.
+- **Left as it is (the user's choice): the figure 11% larger at 16:10.** Against the same card the figure is 1.11 times
+  the size it has at 16:9 (1200 over 1080): its camera comes from the projection builders the world's do
+  (`nx2/kirby_wide.py` SITES), which keep the game's vertical angle and take the picture's ratio, while the card keeps
+  the picture's width. It still sits in its card. A camera keeping the 16:9 horizontal view on a narrower picture
+  (more above and below) would match it, for the world too; not done.
+- **Not this issue: the figure's lighting and the backdrop's banding.** The figure's base is a flat green and its stars
+  grey where the Switch shot has a lit base and white-blue stars, and the blurred backdrop of the collection shows
+  contour bands; both the same at 16:9. Not investigated.
+- The reporter's shot has no arrows and no "Look" or "Display in House" prompt: the runs here show them (arrows, Guarda,
+  Esponi in casa, Indietro) at 16:9 and 16:10 alike, so another moment of the card, not the shape.
+
+Tests: `tests/test_kirby_wide_keep.py`, the bars now at their place (moved by 509 and -509; they were at the
+identity, across the middle), and the lines and shadows of the card at y 304, 158 and -358: widened on a wider
+picture, left at 16:10, 4:3 and 16:9. Before the fix `16:10: FAIL: a line as wide as the layout across the middle:
+widened on a wider picture, left on a narrower one (not heightened: it would leave its place) and at 16:9` and five
+more, the same six at 4:3, 32:9, 21:9 and 16:9 `ok` (`work/runs/fig/test_before.txt`). Five changes to lines of the
+fix, one at a time, each fail the test (the reset left out, the top only, every pane reaching an end, the rule on a
+wider picture too, an end at 236). g++ and clang++; the whole suite with `--strict`: 806 passed, 11 skipped (Windows,
+the game's modules, a Vulkan 1.3 device).
+
+Not checked: a real 16:10 screen; 4:3 in the game (the test only); other screens with lines of a bar's shape across
+the middle (the rule now leaves them at 16:10 as it should, but none other was seen); a bar sliding in from beyond the
+edge (still reaches it: past counts).
+
 ### 2026-11-23: issue #22, a frame rate above 60 (research, nothing built)
 
 The reporter has a 144 Hz screen. They find frame generation's ghosting too strong and ask for a real frame rate above 60.

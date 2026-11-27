@@ -60,7 +60,10 @@ the layouts keep their shape at the picture's whole width and end short of its t
   viewport is not turned over under this game's lower-left window origin), its height the game's; off the target in a
   layer;
 - a wipe's layer: each of its draws heightened;
-- left: the same list, and a pane that slides in over the top edge, a whole pane moved up.
+- left: the same list, and a pane that slides in over the top edge, a whole pane moved up, and lines and shadows of a
+  bar's shape across the middle of the screen (a figure's card, issue #25: heightened about the centre they left the
+  card's edges, two dark lines at each; on a wider picture they are widened as before). The bars are checked at their
+  place, moved by 509 and -509 to the layout's top and bottom.
 
 A layout's clip (issue #20, the reporter's last shots; draws measured at 5120 x 1440 on Select a File, the world map
 and in a stage): a pane can have a scissor of its own, set by the game for the layout at 16:9, and the pane is drawn
@@ -274,13 +277,27 @@ int main(int argc, char** argv) {
     // program with an 8 x 8 fill (textures the game uploaded: not in the list)
     const float bar[4] = {1920, 64, -960, 32}, strip[4] = {344, 48, -172, 24}, glow[4] = {1950, 975, -975, 0};
     const float bar_off[4] = {1920, 64, -900, 32};
+    // (at the top and the bottom of the layout: its matrix moves it by 509 and -509, measured on a first start at 16:10)
     sampled = {};
-    for (const uint64_t key : {0x4acf6657314c31dfull, 0x5cfce03bc8b25357ull}) {
-        p.key = key;
-        run(bar);
-        check(widened(), "a cutscene bar: its viewport wider by the ratio over 16:9 about its centre (higher by 16:9 over the ratio on a narrower picture: the bar back at the picture's edge; left at 16:9)");
-        check(back(), "the game's viewport is back after the bar");
+    for (const uint64_t key : {0x4acf6657314c31dfull, 0x5cfce03bc8b25357ull})
+        for (const float ty : {509.0f, -509.0f}) {
+            p.key = key;
+            place(1, 0, 1, ty);
+            run(bar);
+            check(widened(), "a cutscene bar: its viewport wider by the ratio over 16:9 about its centre (higher by 16:9 over the ratio on a narrower picture: the bar back at the picture's edge; left at 16:9)");
+            check(back(), "the game's viewport is back after the bar");
+        }
+    // (issue #25, a figure's card at 16:10: lines and their shadows as wide as the layout across the middle of the
+    // screen, a bar's shape. Heightened about the centre they moved away from the card's edges and doubled there)
+    const float line[4] = {2000, 8, -1000, 4}, shadow[4] = {1994, 16, -997, 8};
+    for (const float ty : {304.0f, 158.0f, -358.0f}) {
+        place(1, 0, 1, ty);
+        run(line);
+        check(wide ? widened() : left(), "a line as wide as the layout across the middle: widened on a wider picture, left on a narrower one (not heightened: it would leave its place) and at 16:9");
+        run(shadow);
+        check(wide ? widened() : left(), "a shadow as wide as the layout across the middle: widened on a wider picture, left on a narrower one and at 16:9");
     }
+    place(1, 0, 1, 0);
     run(strip);
     check(left(), "a HUD strip: left");
     run(glow);

@@ -63,7 +63,8 @@
 // second row of every layout camera still at 16:9 by the ratio over 16:9 (0.9 at 16:10). The HUD and menus then have
 // their own shape at the picture's whole width, and every layout ends short of the picture's top and bottom (5% of the
 // height each at 16:10). Each rule above has its twin along y (axis): the pause background and a bar are heightened
-// by 16:9 over the ratio (a bar is back at the picture's edge), a movie is lowered by the ratio over 16:9 with the
+// by 16:9 over the ratio (a bar is back at the picture's edge; only a bar at the layout's top or bottom, reaches_end:
+// a line of a bar's shape across a figure's card would leave its place), a movie is lowered by the ratio over 16:9 with the
 // strips above and below it cleared, a layer's draws are heightened, a pane in all four corners gets a strip above
 // and one below, and a pane in one corner is moved up or down. The layout's +y is the higher row of the target: this
 // game's window origin is the lower left, so dynamic_state does not turn its viewports over.
@@ -92,6 +93,15 @@ inline bool whole_layout(const float pane[4]) {
 /// than an eighth of it: a cutscene's bar (64 high; a 2.35:1 picture's bars would be 131)
 inline bool bar(const float pane[4]) {
     return pane[0] >= 1920.0f && pane[1] > 0.0f && pane[1] <= 135.0f && std::fabs(pane[2] + pane[0] * 0.5f) < 1.0f;
+}
+
+/// Whether a pane (width, height, left, top) moved by its matrix `m` (kMatrixAt) reaches the layout's top or bottom,
+/// within 4 units or past it: a cutscene's bar (moved by 509 and -509), not a line or a shadow of a bar's shape across
+/// the middle of a screen (a figure's card, issue #25), which a heightening about the centre would take from its place
+inline bool reaches_end(const float pane[4], const float m[12]) {
+    if (m[1] != 0.0f || m[4] != 0.0f) return false;
+    const float ya = m[5] * pane[3] + m[7], yb = m[5] * (pane[3] - pane[1]) + m[7];
+    return std::fmax(ya, yb) >= 536.0f || std::fmin(ya, yb) <= -536.0f;
 }
 
 /// Copy, the program of every blit (shader/Copy): a full-screen draw that takes no layout's projection
@@ -300,8 +310,12 @@ Plan plan(bool this_game, float ratio, const Targets& at, const Program& p, uint
     const float a_bar[4] = {1920.0f, 64.0f, -960.0f, 32.0f};   // (it passes whenever the target and the program do: the constants are read only then)
     float pane[4];
     if (keep_whole(this_game, ratio, tw, th, p.key, nullptr, 0, a_bar) <= 1.0f || !read(kPaneAt, pane, 16)) return out;
-    if (out.k = keep_whole(this_game, ratio, tw, th, p.key, s, n, pane); out.k != 1.0f) return out;
     float head[kMatrixAt / 4 + 12];   // (the camera, m00 the first and m11 the sixth, then the pane's matrix)
+    // (along y a bar is heightened only at the layout's top or bottom: across the middle it is any other pane)
+    if (out.k = keep_whole(this_game, ratio, tw, th, p.key, s, n, pane); out.k != 1.0f) {
+        if (a == 0 || !bar(pane) || (read(0, head, sizeof head) && reaches_end(pane, head + kMatrixAt / 4))) return out;
+        out.k = 1.0f;
+    }
     if (!reads_pane(p) || !read(0, head, sizeof head) || !narrowed(head[0], head[5], ratio)) return out;
     const int sides = corner_sides(pane, head + kMatrixAt / 4, a);
     const float whole[4] = {vp[0], vp[1], vp[2], vp[3]}, target[4] = {0.0f, 0.0f, (float)at.width, (float)at.height};
