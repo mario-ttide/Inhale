@@ -300,16 +300,19 @@ Run workflow: the rolling `nightly` prerelease, with `SHA256SUMS`, unsigned):
   starts `<dir>\inhale.exe` in `<dir>`; both wait and return the child's exit code. The installer carries it too.
 
 **RecompLauncher.** `packaging/recomplauncher.json` (format 1) sits at the AppImage's top and the zip's. `prepare` runs
-`--cli --prepare --game {game} --out {install}/Inhale` (`make_game.py --prepare`: its `progress` and `error` lines) and
+`--cli --prepare --game={input:game} --out {install}/Inhale` (`make_game.py --prepare`: its `progress` and `error` lines) and
 `start` runs `--play {install}/Inhale`, so the game, its `inhale_options.ini` (the `config`) and Windows' `user/` saves
 are in the launcher's install folder (upstream's RecompLauncher issue 215: a build into `~/Games` missed the drive the
-player chose); Linux's saves are `{local}/inhale`. The check is `nup_build_id` 395fc326, `make_game.py`'s `BUILD_ID`.
-The packages write it with `packaging/stamp_manifest.py`, which sets `prepare.version` to the release (`$VERSION`):
-the launcher runs `prepare` again for a player already set up only when that field changes, not for a new release, so
-with a fixed `"1"` the v0.3.0 update kept playing the v0.2.0 build. Its ten settings are rows this game's menu shows (none of `is_oot_row`'s); Frame generation offers Off and Auto only
+player chose); Linux's saves are `{local}/inhale`. The copy is the input `game` (a file or a folder), as upstream's
+#2260 has it: the top-level `game` goes before RecompLauncher 1.0. Its check is `nup_build_id` 395fc326,
+`make_game.py`'s `BUILD_ID`. The packages copy the file as it is. Up to v0.7.0 they set `prepare.version` to the
+release (`packaging/stamp_manifest.py`): the launcher then ran `prepare` again for a player already set up only when
+that field changed, so with a fixed `"1"` the v0.3.0 update kept playing the v0.2.0 build. From 0.90 Beta 68 it
+builds again by itself when the release changes, and its schema refuses `prepare.version` and `timeout`. Its ten settings are rows this game's menu shows (none of `is_oot_row`'s); Frame generation offers Off and Auto only
 (the fixed multipliers' freezes, section 9, "played by hand past the first boss"). No `prepare.options`: DLSS, FSR 4
-and XeSS reach this game only through the Upscaler row and Frame generation by, both hidden for it. No `dumps`: Redump
-and No-Intro list no `.nup`. `tests/test_recomplauncher_inhale.py` checks all of this against the sources.
+and XeSS reach this game only through the Upscaler row and Frame generation by, both hidden for it. No `dumps` (#33): Redump
+and No-Intro list no `.nup`, no Switch recomp in the launcher's catalog has one (2026-11-28), and `nup_build_id`
+already refuses any other build. `tests/test_recomplauncher_inhale.py` checks all of this against the sources.
 
 **The game's log on a launcher start.** `host/hos_main.c` (upstream's gate) writes `logs/inhale_log.txt`, with its
 rotation, redaction and the crash dialog's reading of it, only when the game's stderr is nowhere (`FILE_TYPE_UNKNOWN`:

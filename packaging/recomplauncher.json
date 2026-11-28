@@ -3,13 +3,24 @@
   "format": 1,
   "name": "Inhale",
   "repo": "mario-ttide/Inhale",
-  "game": {
-    "kind": "iso_or_folder",
-    "label": "Your copy of Kirby and the Forgotten Land, Nintendo Switch 2 Edition + Star-Crossed World (build 395fc326): the .nup file, or the folder that holds its extracted exefs and aoc folders.",
-    "check": {
-      "nup_build_id": "395fc326"
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of Kirby and the Forgotten Land, Nintendo Switch 2 Edition + Star-Crossed World (build 395fc326): the .nup file, or the folder that holds its extracted exefs and aoc folders.",
+      "role": "game",
+      "formats": [
+        {
+          "type": "file"
+        },
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "nup_build_id": "395fc326"
+      }
     }
-  },
+  ],
   "start": {
     "program": [
       "Inhale-x86_64.AppImage",
@@ -28,14 +39,11 @@
     "args": [
       "--cli",
       "--prepare",
-      "--game",
-      "{game}",
+      "--game={input:game}",
       "--out",
       "{install}/Inhale"
     ],
-    "version": "1",
-    "label": "Building the game from your copy (a few minutes with 12 to 16 cores, longer with fewer)",
-    "timeout": 7200
+    "label": "Building the game from your copy (a few minutes with 12 to 16 cores, longer with fewer)"
   },
   "config": [
     {

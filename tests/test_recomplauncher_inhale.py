@@ -79,7 +79,8 @@ class RecompLauncherInhaleTests(unittest.TestCase):
         out = prepare[prepare.index("--out") + 1]
         self.assertTrue(out.startswith("{install}/"))
         self.assertEqual(prepare[:2], ["--cli", "--prepare"])
-        self.assertEqual(prepare[prepare.index("--game") + 1], "{game}")
+        # (one argument with its flag, as the schema's inputs asks: prepare.keeps_copy leaves out the arguments with the copy)
+        self.assertIn("--game={input:game}", prepare)
         self.assertEqual(m["start"]["args"], ["--play", out])
         self.assertEqual(m["folders"]["game"][0]["path"], out)
         self.assertEqual(m["config"][0]["file"][0]["path"], out + "/inhale_options.ini")
@@ -88,8 +89,16 @@ class RecompLauncherInhaleTests(unittest.TestCase):
 
     def test_build_id_is_make_games(self):
         bid = re.search(r'^BUILD_ID = "([0-9a-f]+)"', read("nx2", "make_game.py"), re.M).group(1)
-        self.assertEqual(manifest()["game"]["check"]["nup_build_id"], bid)
-        self.assertIn(bid, manifest()["game"]["label"])
+        # (the copy is the input game, as upstream's #2260 has it: the top-level game goes before RecompLauncher 1.0)
+        m = manifest()
+        self.assertNotIn("game", m)
+        (game,) = m["inputs"]
+        self.assertEqual((game["id"], game["role"]), ("game", "game"))
+        self.assertEqual(game["formats"], [{"type": "file"}, {"type": "folder"}])
+        self.assertEqual(game["check"]["nup_build_id"], bid)
+        self.assertIn(bid, game["label"])
+        # (no dumps: Redump and No-Intro list no .nup, and nup_build_id already refuses any other build; #33)
+        self.assertNotIn("dumps", game)
 
     def test_programs_are_the_release_packages(self):
         m = manifest()
@@ -98,12 +107,12 @@ class RecompLauncherInhaleTests(unittest.TestCase):
         self.assertIn("dist/Inhale-x86_64.AppImage", files)
         self.assertIn("dist/Inhale-Windows-x64.zip", files)
         self.assertEqual(m["start"]["program"], ["Inhale-x86_64.AppImage", "Inhale.exe"])
-        self.assertIn('packaging/stamp_manifest.py "$APPDIR/recomplauncher.json" "$VERSION"', read("packaging", "linux", "appimage.sh"))
+        self.assertIn('cp packaging/recomplauncher.json "$APPDIR/recomplauncher.json"', read("packaging", "linux", "appimage.sh"))
 
     def test_windows_zip_has_both_at_its_top(self):
         build = read("packaging", "windows", "build.sh")
         self.assertIn('-o "$S/Inhale.exe" packaging/windows/inhale_launch.c', build)
-        self.assertIn('packaging/stamp_manifest.py "$S/recomplauncher.json" "$VERSION"', build)
+        self.assertIn('cp packaging/recomplauncher.json "$S/recomplauncher.json"', build)
         self.assertIn('python3 -I - "$S" "$B/Inhale-Windows-x64.zip" <<\'PY\'', build)
         script = between(build, "<<'PY'\n", "\nPY\n")[len("<<'PY'\n"):]
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,19 +133,11 @@ class RecompLauncherInhaleTests(unittest.TestCase):
             subprocess.run([sys.executable, "-I", "-c", script, str(stage), str(out)], check=True)
             self.assertEqual(out.read_bytes(), first)
 
-    def test_packages_stamp_the_release_into_prepare_version(self):
-        # (RecompLauncher runs prepare again only when prepare.version changes, "not even a new release" otherwise: with
-        # "1" in every package, v0.3.0's update kept playing the v0.2.0 build. Each package's manifest line, run with a
-        # release name, must leave that name in prepare.version)
-        for script, var in ((("packaging", "linux", "appimage.sh"), "APPDIR"), (("packaging", "windows", "build.sh"), "S")):
-            (line,) = [l for l in read(*script).splitlines() if f'"${var}/recomplauncher.json"' in l]
-            with tempfile.TemporaryDirectory() as tmp:
-                env = dict(os.environ, VERSION="v9.8.7-0-gabcdef0", **{var: tmp})
-                subprocess.run(["bash", "-euc", line], cwd=ROOT, env=env, check=True)
-                out = json.loads((Path(tmp) / "recomplauncher.json").read_text(encoding="utf-8"))
-            self.assertEqual(out["prepare"]["version"], "v9.8.7-0-gabcdef0", script)
-            out["prepare"]["version"] = manifest()["prepare"]["version"]
-            self.assertEqual(out, manifest(), script)
+    def test_prepare_has_no_version_or_timeout(self):
+        # (RecompLauncher's schema refuses both since 0.90 Beta 68, which builds the game again by itself when the release
+        # it installed changes: upstream's #2260. The packages carry the file as it is)
+        self.assertEqual(set(manifest()["prepare"]) & {"version", "timeout"}, set())
+        self.assertFalse((ROOT / "packaging" / "stamp_manifest.py").exists())
 
     def test_launcher_runs_make_game_as_apprun_does(self):
         c = read("packaging", "windows", "inhale_launch.c")
