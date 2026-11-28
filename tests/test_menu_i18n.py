@@ -56,8 +56,9 @@ class MenuI18nTests(unittest.TestCase):
         for name in ("fx_runtime.cpp", "fx_preset.cpp"):
             runtime.update(c_strings((VK / "reshade" / name).read_text(encoding="utf-8")))
         self.menu.update(text for text in RESHADE_STATUS if text in runtime)
-        # (inhale) the key names the prompt bar draws (gpu/vk/vk_ui.h), which upstream's sources above leave out ("Del")
-        self.menu |= set(c_strings((VK / "vk_ui.h").read_text(encoding="utf-8")))
+        # (the prompt bar's key caps, which vk_ui.h's prompt draws through i18n::tr: Clear's "Del" since #2126)
+        ui = (VK / "vk_ui.h").read_text(encoding="utf-8")
+        self.menu.update(re.findall(r'\bkey\(p\.x[^,()]*, "((?:[^"\\\n]|\\.)+)"\)', ui))
         # (inhale) the texts this fork's menu no longer has: their rows stay, so that menu_i18n.h is upstream's as it is
         # (menu_i18n_inhale.h kRetired; tests/test_menu_i18n_inhale.py checks the list and this fork's own rows)
         own = (VK / "menu_i18n_inhale.h").read_text(encoding="utf-8")

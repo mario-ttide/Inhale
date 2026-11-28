@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define MKWVK_API_VERSION 46   /* (42: input recordings; 43: reset and rebind; 44: binding_is_default; inhale 45: origin_lower_left, nvn_release_may_wait; inhale 46: swkbd_frame, swkbd_close) */
+#define MKWVK_API_VERSION 47   /* (44: binding_is_default; 45: Windows Vulkan loader resolver; inhale 45: origin_lower_left, nvn_release_may_wait; inhale 46: swkbd_frame, swkbd_close; inhale 47: upstream's 45 under this fork's members) */
 
 enum { OUTPUT_TRIAL_EXPIRED, OUTPUT_TRIAL_PREPARING, OUTPUT_TRIAL_READY, OUTPUT_TRIAL_ACTIVE, OUTPUT_TRIAL_SHOWN };
 enum { HOS_MONITOR_CURRENT = 1, HOS_MONITOR_PRIMARY = 2 };
@@ -425,7 +425,9 @@ typedef struct MkwVkHost {
     int (*rebind_control)(int set, int button, int slot, int code, uint64_t approved, uint64_t *conflicts);
     /* Version 44: whether the row's bindings match its current reset defaults. */
     int (*binding_is_default)(int button);
-    /* Version 45 (inhale): the device's window origin is the lower left, NVN's default (no
+    /* (version 45) Resolve vkGetInstanceProcAddr through the executable on Windows. */
+    uintptr_t (*vulkan_loader_proc)(void);
+    /* Version 47 (inhale): the device's window origin is the lower left, NVN's default (no
        nvnDeviceSetWindowOriginMode(UPPER_LEFT)): +y of clip space is the higher row of every target, and row 0 of the
        presented texture is the picture's bottom row. 0: the upper left, +y the lower row, row 0 the top. */
     int (*origin_lower_left)(void);

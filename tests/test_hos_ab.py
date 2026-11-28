@@ -371,12 +371,14 @@ def wiring_checks():
         if f"nvn_present_with_generation(t, crop, {generation});" not in block(backend, f"void {entry}("):
             fail("host/rx_backend.c: " + entry + " does not use the shared present dispatch")
     table = re.sub(r"/\*.*?\*/", "", block(backend, "static const MkwVkHost vk_host = {"), flags=re.S)
+    table = re.sub(r"^\s*#.*$", "", table, flags=re.M)   # (inhale: upstream's #ifdef _WIN32 around its member, version 45)
     names = [v.strip() for v in table.split(",") if re.fullmatch(r"\w+", v.strip())]
     if "hos_ab_frame" not in names or names[names.index("hos_ab_frame") + 1:] != [
             "hos_mod_info", "hos_mod_edit", "hos_mods_changed", "hos_cheat_info", "hos_cheat_set",
             "host_ab_value", "nvn_output_preview_request", "host_input_record", "host_input_play", "host_input_status",
             "hos_input_recording_at", "hos_reset_binding", "hos_rebind_control", "hos_binding_is_default",
-            "nvn_origin_lower_left"]:   # (inhale: this fork's member, version 45, follows upstream's last)
+            "host_vulkan_loader_proc", "NULL",
+            "nvn_origin_lower_left"]:   # (inhale: this fork's member, version 47, follows upstream's last)
         fail("host/rx_backend.c: vk_host does not have hos_ab_frame (MkwVkHost.ab_frame, version 34) right before the "
              "Mods tab's functions, and host_ab_value (ab_value, version 36) after them")
     if "static int host_ab_value(const char *name, int normal) { return hos_ab_value(name, normal); }" not in backend:

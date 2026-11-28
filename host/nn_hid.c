@@ -580,6 +580,10 @@ static int is_mouse_vk(int vk) { return vk == VK_LBUTTON || vk == VK_RBUTTON || 
    left button Y. WASD the left stick, the arrows or IJKL the camera, Caps Lock walk, as upstream) */
 static const unsigned char key_default[HOS_KEY_N][2] = {
     {VK_SPACE, VK_RETURN}, {'E', VK_LBUTTON}, {'F'}, {'Q'}, {VK_CONTROL}, {'C'}, {VK_SHIFT, VK_RBUTTON}, {'R'}, {'Z'}, {'X'},
+    /* (Plus: Tab alone. Enter is the key Steam Input's Desktop layout sends for a pad's A when the game is started
+       outside Steam (as on the Steam Deck in Desktop Mode), so every A press also opened the game's pause menu, and a
+       pad's Back or View sends Tab the same way (#1992, #1563). Enter was the second key until options_version 8:
+       binds_load moves a file's old default pair away, and a player's own choice is kept) */
     {VK_TAB}, {'M'}, {'1'}, {'2'}, {'3'}, {'4'}, {'W'}, {'S'}, {'A'}, {'D'}, {VK_UP, 'I'}, {VK_DOWN, 'K'},
     {VK_LEFT, 'J'}, {VK_RIGHT, 'L'}, {0}, {0}, {0}, {0}, {0}, {VK_CAPITAL}};   /* (the five note rows start unset: oc_pad_word; the HUD's
                                                                                   and Sprint too) */
@@ -692,6 +696,14 @@ static void binds_load(void) {
                 hos_log("hid: no Walk key: inhale_options.ini gives its default key (%d) to another control",
                         key_default[HOS_KEY_WALK][0]);
             }
+        }
+        /* Plus was Tab and Enter until options_version 8. Enter is the key Steam Input's Desktop layout sends for a
+           pad's A when the game is started outside Steam, so every A press also opened the game's pause menu (#1992,
+           #1563): the old default pair moves to Tab alone. A file whose Plus is not that pair was chosen and is kept */
+        if (version < 8 && key_bind[HOS_SW_PLUS][0] == VK_TAB && key_bind[HOS_SW_PLUS][1] == VK_RETURN) {
+            key_bind[HOS_SW_PLUS][1] = 0;
+            hos_log("hid: Plus is Tab alone: Enter, which controller software sends for a pad's A, is no longer its "
+                    "second key (#1992)");
         }
     }
     if (changed) hos_log("hid: %d controls from inhale_options.ini", changed);
