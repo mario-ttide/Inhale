@@ -3558,3 +3558,50 @@ fails the check.
 
 **Not checked.** The picture on an HDR display (none here): the reporter's screen, at Sharpness 0 and above 0, and
 HDR contrast 100% and 150%. The log line `the SDR picture expanded to HDR10` says which path runs.
+
+### 2026-12-03: issue #42, the allocator overwritten after many threads (issues #4 and #8 too)
+
+The report: v0.7.0 on Windows 11 (RX 9070 XT), a new game, closed after 953 s in Point of Arrival on entering a
+building where a cutscene starts. `FATAL: indirect jump to an address with no function at 0x7ae53d3000` on
+`MainThread`, `lr` 0x807913f8. Issue #8 (v0.2.0, 1461 s, the second stage) and issue #4 (v0.1.1, 412 s, a job worker's
+`free`) have the same record: `x0` 0x82c1fb50, a vtable read from heap data.
+
+**What was overwritten.** 0x807913f8 returns from `f_806831d0`, the game's `malloc`: it takes the thread's current
+allocator and jumps to its vtable's +0x18. The allocator was the static default one at 0x82c1fb50 (the static at
+0x82c1f9f0 + 0x160; `f_80681ba0` stores its vtable 0x82bbd520 there). At the stop its first word was 0x78850600a8 (in
+#8 0x7881bda1d8): a heap allocator object, not a vtable. That word is the first word past the game's
+`nn::mem::StandardAllocator` at +0x118, but the SDK's allocator is 0x38 bytes and lifted: not the writer.
+
+**Who wrote it.** `f_8091d0c0` gives a thread its allocator context. The game's main keeps a pool of 56 contexts of
+0x30 bytes on its stack (the pool at `[0x82c39c60]`, its free count at +0xc70, the free list at +0xab0). A thread's
+first allocation pops one, with no check for an empty pool, and keeps it in a TLS slot allocated with the destructor
+`f_8091d020`, which clears the context and pushes it back. Our `nn::os::AllocateTlsSlot` (`host/hos_thread.c`, and
+upstream's to this day) dropped that destructor and nothing called it, so each thread that ever allocated took a context
+for good. Once the 56 are gone the pop reads in front of the free list, into the last context's own fields; the sixth one
+back is its current allocator, 0x82c1fb50. The thread then uses the static allocator's address as its context, and the
+next allocator it makes current is written over the static's vtable. Every allocation after that jumps into heap data.
+
+Measured (gdb on the free count, the first boot for 240 s, headless): HEAD's pool went from 56 to 25, one context per
+thread that allocated, the opening movie's eight threads (`MoviePlayerMain`, `MediaExtractorW`, `MovieVideoInput`,
+`AudioDecoderThr`...) among them, and never back. Each cutscene movie takes about eight more: the crash comes a few
+movies in.
+
+**The fix.** `AllocateTlsSlot` keeps the destructor per slot (`FreeTlsSlot` clears it), and `thread_main` calls each
+slot's destructor with the ending thread's value when it is not 0, the slot reading 0 during the call, before the SDK's
+thread exit hook (nnmusl's teardown) and while the thread holds its virtual core. That nn::os runs them once, in slot
+order, after the thread function returns is from memory of Atmosphere's libos, not checked; whether it also calls one for
+a value of 0 is not known (this game's destructor returns at once on 0). With it the same run made 7 destructor calls as the movie's threads ended and the pool
+came back from 26 to 32. Threads that end by `svcExitThread` (`host/hos_svc.c`) still call none: this game imports no
+`nn::os::ExitThread`.
+
+**Checked.** `tests/test_tls_destructors.py` cuts `thread_main` and the TLS slot section from the source: a thread with
+values in a slot with a destructor, one without and one holding 0 ends with one call, to the destructor with its value,
+the slot reading 0 in it, on a virtual core and before the exit hook; after a `FreeTlsSlot` it calls none. Before the fix: `guest calls at the thread's end: 0`,
+`FAIL: a thread's end does not call its TLS slots' destructors as nn::os does`. Each of the fix's five changes undone (the
+call, the destructor kept, cleared at a free, the slot cleared, the test for 0), and the call moved after the exit hook or
+after `hos_vcore_away`, fails the check.
+
+**Not checked.** The crash itself was not reproduced here (it needs some 56 thread ends, about a quarter of an hour of
+play with cutscenes); Windows; the other game's threads (its slots' destructors now run too). Left as it was: a slot
+freed and allocated again keeps the values threads set under its old owner, and such a thread's end now hands its stale
+value to the new owner's destructor (the allocator's slot is never freed while the game runs).

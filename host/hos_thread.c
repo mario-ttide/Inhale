@@ -569,6 +569,7 @@ Ctx *hos_boot_main_thread(uint64_t stack_size) {
     return &t->ctx;
 }
 
+static void tls_destructors(HosThread *t);   /* (inhale) */
 static DWORD WINAPI thread_main(void *p) {
     HosThread *t = (HosThread *)p;
     cur = t;
@@ -600,6 +601,7 @@ static DWORD WINAPI thread_main(void *p) {
     c->x[0] = t->arg;
     c->x[30] = 0;
     f(c);
+    tls_destructors(t);   /* (inhale) a thread's end calls its TLS destructors, before the exit hook (issue #42) */
     hook = hos_thread_exit_hook ? G64(hos_thread_exit_hook) : 0;
     if (hook) {
         c->x[0] = t->guest_tt;
@@ -1555,6 +1557,20 @@ static volatile int core_tls_slot = -1;
    nor a negative index is written. vc_lock is the outer lock (vc_sync_tls runs under it); nothing takes this one
    while holding another. */
 static SRWLOCK tls_slot_lock = SRWLOCK_INIT;
+/* (inhale) Each slot's destructor, AllocateTlsSlot's second argument (0: none). nn::os calls it with a thread's value
+   when that thread ends (tls_destructors, from thread_main). This game hands each thread one of 56 allocator contexts
+   and gets it back only there: without the call, threads that come and go (a movie's) empty the pool, the next pop
+   reads in front of it, and the game's allocator is overwritten (issue #42). */
+static volatile uint64_t slot_dtor[HOS_TLS_SLOTS];
+static void tls_destructors(HosThread *t) {
+    for (int i = 0; i < HOS_TLS_SLOTS; i++) {
+        const uint64_t v = t->tls_slots[i], fn = slot_dtor[i];
+        if (!v || !fn) continue;
+        t->tls_slots[i] = 0;   /* (the slot reads 0 in its destructor) */
+        t->ctx.x[0] = v;
+        a64_icall(&t->ctx, fn);
+    }
+}
 static int core_tls_alias_now(void) {
     if (core_tls_slot < 0) return 1;
     void *dp = hos_guest_range(0x84e9f668ULL, 8);
@@ -1570,6 +1586,7 @@ static int core_tls_alias_now(void) {
 HLE(_ZN2nn2os15AllocateTlsSlotEPNS0_7TlsSlotEPFvmE) {
     for (int i = 0; i < HOS_TLS_SLOTS; i++) {
         if (!InterlockedCompareExchange(&slot_used[i], 1, 0)) {
+            slot_dtor[i] = ARG(1);   /* (inhale) */
             G32(ARG(0)) = (uint32_t)i;
             if (ARG(0) == 0x84e9f7acULL) {
                 AcquireSRWLockExclusive(&tls_slot_lock);
@@ -1587,6 +1604,7 @@ HLE(_ZN2nn2os11FreeTlsSlotENS0_7TlsSlotE) {
     if ((uint32_t)ARG(0) < HOS_TLS_SLOTS) {
         AcquireSRWLockExclusive(&tls_slot_lock);
         if ((int)(uint32_t)ARG(0) == core_tls_slot) core_tls_slot = -1;   /* (before the slot can be allocated again) */
+        slot_dtor[(uint32_t)ARG(0)] = 0;   /* (inhale) */
         slot_used[(uint32_t)ARG(0)] = 0;
         ReleaseSRWLockExclusive(&tls_slot_lock);
     }
