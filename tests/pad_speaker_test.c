@@ -11,6 +11,9 @@
 static int64_t now_ns;
 int64_t hos_now_ns(void) { return now_ns; }
 void hos_log(const char *fmt, ...) { (void)fmt; }
+/* (inhale) host/hos_main.c: the other game's build, whose sounds the classes are (0: this game's) */
+static int game_is_oot = 1;
+int hos_game_is_oot(void) { return game_is_oot; }
 
 /* the menu's Controller speaker page: its rows' values, or -1 where the renderer has none yet */
 static int menu_volume = -1, menu_sync = -1000, menu_class[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
@@ -115,6 +118,21 @@ int main(int argc, char **argv) {
         hos_pad_speaker_pad(&pad_a, 1);
         CHECK(!opened && !reports && !hos_pad_speaker_active());
         puts("pad speaker: switched off, a DualSense on a cable is left alone");
+        return 0;
+    }
+    if (!strcmp(argv[1], "this_game")) {   /* (inhale) no switch, this game's build: no sound of it is classed (#32) */
+        game_is_oot = 0;
+        hos_pad_speaker_pad(&pad_a, 1);
+        CHECK(!opened && !reports && !hos_pad_speaker_active() && !hos_pad_speaker_headphones_all());
+        /* headphones in the pad's jack (All sound, the default) still take the whole mix */
+        pad_headphones = 1; second(); hos_pad_speaker_pad(&pad_a, 1);
+        CHECK(opened == 1 && reports == 1 && report[0] == 0x90 && hos_pad_speaker_headphones_all() && !hos_pad_speaker_active());
+        /* pulled out: the endpoint closes and the speaker stays shut */
+        pad_headphones = 0; second(); hos_pad_speaker_pad(&pad_a, 1);
+        CHECK(closed == 1 && !hos_pad_speaker_active() && !hos_pad_speaker_headphones_all());
+        second(); second(); hos_pad_speaker_pad(&pad_a, 1);
+        CHECK(opened == 1 && !hos_pad_speaker_active());
+        puts("pad speaker: this game's build leaves a DualSense on a cable alone, but for headphones in its jack");
         return 0;
     }
     if (!strcmp(argv[1], "modes")) {   /* HOS_PAD_SPEAKER_UI=0, HOS_PAD_SPEAKER_OCARINA=1, HOS_PAD_SPEAKER_AGONY=7 */

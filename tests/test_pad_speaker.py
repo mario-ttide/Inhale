@@ -1,7 +1,8 @@
 """The controller speaker's output (host/pad_speaker.c): the DualSense's audio endpoint, its ring and its output report.
 
 Compiles host/pad_speaker.c as it is around a made-up pad (tests/pad_speaker_test.c): no SDL, no controller, no sound
-device and no game file. Checked: it stays shut without a wired DualSense or when switched off; the report that sends
+device and no game file. Checked: it stays shut without a wired DualSense or when switched off, and on this game's build
+(inhale) but for headphones in the jack; the report that sends
 the pad's sound to its speaker and the one that gives the jack back; the mixer's mono samples on the endpoint's first
 two channels and silence on the voice coils' two; the 40 ms start, the under-run and the trim; the test tone; a pad
 that changes, dies or leaves; the game closing; the menu's Controller speaker page (its rows' values, defaults and
@@ -33,7 +34,7 @@ def main():
             cmd += ["-I", str(ROOT / "host/posix"), "-pthread"]
         subprocess.run(cmd, check=True, timeout=120)
         base = {k: v for k, v in os.environ.items() if k not in SWITCHES}
-        for mode, env in (("off", {"HOS_PAD_SPEAKER": "0"}),
+        for mode, env in (("off", {"HOS_PAD_SPEAKER": "0"}), ("this_game", {}),
                           ("modes", {"HOS_PAD_SPEAKER_UI": "0", "HOS_PAD_SPEAKER_OCARINA": "1", "HOS_PAD_SPEAKER_AGONY": "7"}),
                           ("menu", {}), ("ride", {}), ("ride_other", {}), ("wrap", {}), ("reject", {}), ("play", {"HOS_PAD_SPEAKER_VOLUME": "50"}),
                           ("legacy", {"HOS_PAD_SPEAKER_HPF": "0", "HOS_PAD_SPEAKER_LIMITER": "0", "HOS_PAD_SPEAKER_LOW_LATENCY": "0",

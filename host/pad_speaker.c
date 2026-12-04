@@ -47,6 +47,7 @@
 
 void hos_log(const char *fmt, ...);
 int64_t hos_now_ns(void);
+int hos_game_is_oot(void);   /* (inhale) host/hos_main.c */
 
 enum {
     RING = 16384,                                    /* samples (a power of two): 341 ms */
@@ -122,6 +123,11 @@ static void settings(void) {
         packed |= (LONG)value << (2 * (i - 1));
         any |= value != HOS_PAD_SPEAKER_OFF;
     }
+    /* (inhale) the classes are the other game's sounds (Navi's voice, the ocarina...), and this game has none of them
+       (host/audio_source.c finds no archive of its), so the speaker would play silence; its open endpoint, fed every
+       frame, took a cabled DualSense from 58 to some 44 frames a second (#32). Headphones in the pad's jack still
+       take the whole mix (all_route). */
+    if (!hos_game_is_oot()) any = 0;
     const int v = rx_option(HOS_OPT_PAD_SPEAKER_VOLUME, 100);
     InterlockedExchange(&volume, env_int("HOS_PAD_SPEAKER_VOLUME", v < 0 ? 0 : v > 200 ? 200 : v, 0, 200));
     int sync = rx_option(HOS_OPT_PAD_SPEAKER_SYNC, 0);

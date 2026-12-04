@@ -3663,3 +3663,29 @@ the SDK range widened to 16 and `Initialize` stubbed again each fail it.
 **Not checked.** Treasure Road and a retry by dying (the path here is the first stage and the title screen); Windows; a
 game that uses more than 15 user TLS slots (they now share the table's top with the SDK's; the console keeps them apart,
 0 to 15 and 17 to 31).
+
+### 2026-12-04: issue #32, a DualSense on a cable slows the game down
+
+Issue #32: with a DualSense on a cable the game stutters and runs slowly, and an Xbox 360 controller does not. The
+v0.8.0 sync brought upstream's f9fb74496 (the speaker's sound search reads a few spots, not 64 KB a buffer), and a
+200 s S5 walk on aubox (RTX 2080, cabled DualSense) went from 7320 presents to 8400 with it. With `HOS_PAD_SPEAKER=0`
+the same walk gave 11640, the full rate. So the slowdown came from the speaker being open at all.
+
+**The cause.** `host/pad_speaker.c` (upstream's) opens the pad's audio endpoint while any sound class plays there, and
+every class defaults to a value other than Off. The classes are upstream's game's sounds (Navi's voice, the ocarina,
+pick-ups...), which `host/audio_source.c` finds by their archives' names under `Sound/Resource/`. This game has none of
+them: none of 53 run logs under `work/runs` has the "sounds classed" line. The speaker plays only classed sounds (`host/nn_audio.c` writes
+the others to the TV), so it had nothing to play here. The class rows are hidden here (`gpu/vk/vk_menu.cpp`), so a player could not
+switch them Off. Every cabled DualSense therefore had an open endpoint, fed and routed every frame, that played silence.
+
+**The fix.** `settings()` counts the classes only for upstream's build (`hos_game_is_oot`). For this game the speaker
+stays shut. The headphones in the pad's jack still open it with **Headphones on the controller** at All sound (the
+default), because that route plays this game's whole mix. `HOS_PAD_SPEAKER=1` still opens it for a test.
+
+**Checked.** `tests/test_pad_speaker.py`, mode `this_game`: on this game's build a wired DualSense is left alone (no
+endpoint, no report), headphones plugged in open it with the whole mix, and pulling them out closes it again. It failed
+before the fix (the endpoint opened). With the line made unconditional, upstream's modes fail.
+
+**Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
+`HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
+(`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
