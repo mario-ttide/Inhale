@@ -67,6 +67,7 @@ import lift_store as _lift_store
 import build_jobs as _build_jobs
 import game_title
 import log_redact as _log_redact
+import inhale_game_folder   # (inhale) a game folder that is Inhale's own is refused: #45
 import prepare_supervisor   # (the shaders' preparation restarted past a shader the driver dies or hangs in; dev_packs.py's too)
 # (longshot) RX_TARGET=windows on Linux: the Windows game, with llvm-mingw's Linux release (LONGSHOT_MINGW, or llvm-mingw
 # beside the builder), to run under Proton or copy to a Windows PC
@@ -3178,6 +3179,7 @@ def main(a=None):
     if not (a.update or a.nup):
         check_romfs_folder(data_romfs(a.romfs, a.aoc))
     out = os.path.abspath(a.out)
+    inhale_game_folder.check_not_builder_folder(out, fail)   # (inhale) before anything is written: the game's inhale.exe would replace Inhale.exe (#45)
     work = os.path.abspath(a.work)
     lock_work(work)   # (before anything is read or cleared in it: stop_stray_compilers, drop_stale_objects, the lift)
     a.language = build_language(a, out)   # (now: the folder's own language.txt is still the one the player left)

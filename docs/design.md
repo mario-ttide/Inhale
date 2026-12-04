@@ -314,6 +314,15 @@ and XeSS reach this game only through the Upscaler row and Frame generation by, 
 and No-Intro list no `.nup`, no Switch recomp in the launcher's catalog has one (2026-11-28), and `nup_build_id`
 already refuses any other build. `tests/test_recomplauncher_inhale.py` checks all of this against the sources.
 
+**A game folder that is Inhale's own (#45, #36).** The game's executable is `inhale.exe` and the zip's launcher
+`Inhale.exe`, and Windows names ignore case: a game built into the folder Inhale was unzipped into replaced the
+launcher, and RecompLauncher's `Inhale.exe --play {install}/Inhale` then started the game, which read `--play` as its
+file ("cannot open --play", the dialog that says the game files are missing). `make_game.py` `main()` refuses a game
+folder that holds `nx2/make_game.py` before anything is written (`nx2/inhale_game_folder.py`): Inhale's own folder,
+another unzipped copy or a checkout, whatever the case of the name. `{install}/Inhale` is inside it and builds. The
+launcher keeps its name, as the manifest, the installer, the shortcuts and the installs already out name it.
+`tests/test_make_game_builder_folder.py` checks it.
+
 **The game's log on a launcher start.** `host/hos_main.c` (upstream's gate) writes `logs/inhale_log.txt`, with its
 rotation, redaction and the crash dialog's reading of it, only when the game's stderr is nowhere (`FILE_TYPE_UNKNOWN`:
 none, or `/dev/null`) or, on Linux, Steam's pipe; any other stderr is taken as one the player chose. RecompLauncher

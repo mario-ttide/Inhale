@@ -105,7 +105,9 @@ In Inhale Builder:
 
 1. **Your game:** choose your `.nup` file, or a folder that holds the extracted `exefs/` and `aoc/` folders. It is
    checked to be the right game and version.
-2. **Where:** the game folder (`~/Games/Inhale` or `%USERPROFILE%\Games\Inhale` by default), about 12 GB.
+2. **Where:** the game folder (`~/Games/Inhale` or `%USERPROFILE%\Games\Inhale` by default), about 12 GB. It cannot be
+   the folder Inhale itself is in (the one with `Inhale.exe`): the game's `inhale.exe` would replace it, and the
+   build stops there.
 3. **Build:** the whole game is compiled on your PC, which takes a few minutes on a desktop with 12 to 16 cores and
    longer on a smaller one; the window shows the time left. You can stop it: what was compiled is kept for next time.
 4. **Play.** **Create shortcut** adds the game to the applications menu (Linux) or the desktop (Windows).
@@ -203,6 +205,11 @@ is never stuck on it (the game stays where it was until the text is in or the ke
 keeps it). Up to v0.7.0 the game's request was answered with an empty text at once, so it said the code had been
 cancelled (issue #30). The environment variable `HOS_SWKBD=<text>` answers every request with that text, typed by
 nobody (its printable ASCII characters alone): for a scripted or headless run, or a PC with no keyboard.
+
+**If `Inhale.exe` starts the game instead of Inhale Builder**, or the game's log says `cannot open --play` (in
+RecompLauncher: "Inhale couldn't start", the game files are missing), the game was built into the folder Inhale was
+unzipped into, and its `inhale.exe` replaced Inhale's `Inhale.exe` (issue #45, up to v0.8.0). Unzip Inhale again (or run
+its installer again) and build into another folder.
 
 ### Reporting a problem
 
