@@ -3602,6 +3602,55 @@ call, the destructor kept, cleared at a free, the slot cleared, the test for 0),
 after `hos_vcore_away`, fails the check.
 
 **Not checked.** The crash itself was not reproduced here (it needs some 56 thread ends, about a quarter of an hour of
-play with cutscenes); Windows; the other game's threads (its slots' destructors now run too). Left as it was: a slot
-freed and allocated again keeps the values threads set under its old owner, and such a thread's end now hands its stale
-value to the new owner's destructor (the allocator's slot is never freed while the game runs).
+play with cutscenes); Windows; the other game's threads (its slots' destructors now run too). Left as it was then: a slot
+freed and allocated again kept the values threads set under its old owner, and such a thread's end handed its stale
+value to the new owner's destructor; issue #43 zeroes the slot in every thread when it is handed out.
+
+### 2026-12-04: issue #43, a hint movie started again overwrites its own heap
+
+The report: nightly-107 (b061f8a, with the #42 fix) on Windows (RTX 4090 laptop), twice in Treasure Road after a retry.
+Both records read `0x7fbfffff7fbfffff` as a pointer: `NuCachedSource2` at lr 0x844941e0 (`x23` 0x82c0d88c), and
+`MoviePlayerMain` in `nlibsdk::heap::CentralHeap::MakeCache` (lr 0x841aaa0c), whose heap control block was all
+`0x7fbfffff`. In the log: the session's first `nn::movie::Initialize`, the stage's hint movie, `nn::movie::Finalize`
+from `SceneManager` (the retry), the next movie's decoder ready, the crash.
+
+**Reproduced here** (headless, gdb, `work/runs/i43`): the first boot, the opening movie, Point of Arrival's "Jump" hint
+movie, pause, Return to Title Screen, Continue, the hint again. HEAD crashed at that third movie start with the
+reporter's `NuCachedSource2` record (same lr, `x23`, and the `0x7fbfffff` words over the movie's `StandardAllocator`).
+
+**The cause.** `nn::movie::Initialize`, `IsInitialized` and `Finalize` are free functions of `nn::movie`, an OS-facing
+namespace, so the lift stubbed all three (`[a64] unimplemented import _ZN2nn5movie10InitializeEv`): the SDK's
+`Initialize`, which counts the library's users and allocates its TLS slot with `nn::os::SdkAllocateTlsSlot`, never ran.
+The slot number (0x84e5e2a0, copied to 0x82c0d88c) stayed 0, and slot 0 is the game's allocator-context slot of issue
+#42. Every movie thread (`MediaExtractorW`, `NuCachedSource2`, `AudioDecoderThr`...) wrote its own pointer into the
+game's slot, losing its context, and since #42 its end handed that pointer to the game's context destructor
+`f_8091d020`, which pushed it into the game's pool of 56 contexts. Measured: in the opening movie alone the destructor
+was called with 0x7af0cdf008 (twice, from two threads) and 0x7aebbd7040, both inside the movie's heap; a thread of the
+hint movie popped 0x7af0cdf008 again as its context. A context handed out is written by the game, and here that memory
+belonged by then to the movie that came after; which write puts the `0x7fbfffff` words there was not traced. Before #42 the same pointers were
+never pushed, but each movie thread still lost its context (part of the pool loss #42 measured on movie threads).
+
+**The fix.** The three `nn::movie` functions join `LIFTED` (`nx2/standalone.py`): they reach no system service.
+`nn::os::SdkAllocateTlsSlot`, lifted until now, took its slots from the lifted `TlsManager`'s table, which the runtime's
+`FreeTlsSlot` never clears, and its destructors were never called: with `Initialize` running, each movie after a
+`Finalize` would have taken a new slot, and the 15 SDK slots run out after 13 movies. It is now an HLE on the runtime's
+table (`host/hos_thread.c`), searching 31 down to 17 as the SDK does and keeping the destructor, so `FreeTlsSlot`,
+`GetTlsValue`, `SetTlsValue` and the thread's end agree on it. Both allocations zero the slot in every live thread
+first, as `nn::os::AllocateTlsSlot` does (`ThreadManager::SetZeroToAllThreadsTlsSafe`, read in the SDK in the game
+image). Measured on the fix, same path: the movie's slot is 29 at every start and is freed by each `Finalize`; the movie
+threads' pointers go to slot 29; the context destructor is called with contexts only; five movie starts and stops, no
+crash. The SDK slots 31 (`nn::fs`) and 30 (`nn::gs`, destructor 0x844522e0) now come from the same table, and slot 30's
+destructor now runs at a thread's end as on the console.
+
+**Checked.** `tests/test_tls_slot_reuse.py`: on fake modules the lift leaves the three `nn::movie` functions lifted and
+hooks `SdkAllocateTlsSlot`; the TLS slot section cut from the source gives a slot freed and handed out again with a
+thread's old value at 0 and no call of the new owner's destructor with it, the SDK's slots in 31..17 and never the game's,
+a freed SDK slot taken again and read as 0, and 15 SDK slots before `ResultOutOfResource` (where the console's search
+aborts instead). A thread's end reads a slot's destructor before its value, so a slot handed out again while the thread
+ends never gives the new destructor the old value. Before the fix it failed on
+the lift (both checks), on the stale value and its destructor call, and on the missing HLE. Each of the zeroings undone,
+the SDK range widened to 16 and `Initialize` stubbed again each fail it.
+
+**Not checked.** Treasure Road and a retry by dying (the path here is the first stage and the title screen); Windows; a
+game that uses more than 15 user TLS slots (they now share the table's top with the SDK's; the console keeps them apart,
+0 to 15 and 17 to 31).

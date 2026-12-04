@@ -46,6 +46,9 @@ typedef struct HosThread {
     char name[48];
 } HosThread;
 static _Thread_local HosThread *cur;
+static SRWLOCK threads_lock = SRWLOCK_INIT;   /* (the runtime's list of threads: a slot handed out is zeroed in each) */
+static HosThread *threads[1];
+static int nthreads;
 static int hos_trace;
 static uint8_t guest[256];
 /* the SDK's exit hook: a guest word at 0x40 holding the hook's address */

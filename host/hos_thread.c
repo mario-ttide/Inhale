@@ -1564,7 +1564,9 @@ static SRWLOCK tls_slot_lock = SRWLOCK_INIT;
 static volatile uint64_t slot_dtor[HOS_TLS_SLOTS];
 static void tls_destructors(HosThread *t) {
     for (int i = 0; i < HOS_TLS_SLOTS; i++) {
-        const uint64_t v = t->tls_slots[i], fn = slot_dtor[i];
+        /* (the destructor first: a slot freed and handed out again meanwhile was zeroed before its new destructor was
+           stored, so the value read after it is never the last owner's; issue #43) */
+        const uint64_t fn = __atomic_load_n(&slot_dtor[i], __ATOMIC_ACQUIRE), v = t->tls_slots[i];
         if (!v || !fn) continue;
         t->tls_slots[i] = 0;   /* (the slot reads 0 in its destructor) */
         t->ctx.x[0] = v;
@@ -1582,11 +1584,21 @@ static int core_tls_alias_now(void) {
     return (int)*(const uint32_t *)p == core_tls_slot;
 }
 
+/* (inhale) A slot is handed out with every thread's value for it at 0, as nn::os's AllocateTlsSlot does
+   (ThreadManager::SetZeroToAllThreadsTlsSafe): a value a thread kept from the slot's last owner is not the new owner's,
+   and would reach the new owner's destructor at the thread's end (issue #43). */
+static void tls_slot_zero(int i) {
+    AcquireSRWLockExclusive(&threads_lock);
+    for (int k = 0; k < nthreads; k++) threads[k]->tls_slots[i] = 0;
+    ReleaseSRWLockExclusive(&threads_lock);
+}
+
 /* nn::os::AllocateTlsSlot(TlsSlot*, void (*)(unsigned long)) -> Result */
 HLE(_ZN2nn2os15AllocateTlsSlotEPNS0_7TlsSlotEPFvmE) {
     for (int i = 0; i < HOS_TLS_SLOTS; i++) {
         if (!InterlockedCompareExchange(&slot_used[i], 1, 0)) {
-            slot_dtor[i] = ARG(1);   /* (inhale) */
+            tls_slot_zero(i);   /* (inhale) */
+            __atomic_store_n(&slot_dtor[i], ARG(1), __ATOMIC_RELEASE);   /* (inhale) (after the zeroing) */
             G32(ARG(0)) = (uint32_t)i;
             if (ARG(0) == 0x84e9f7acULL) {
                 AcquireSRWLockExclusive(&tls_slot_lock);
@@ -1598,6 +1610,22 @@ HLE(_ZN2nn2os15AllocateTlsSlotEPNS0_7TlsSlotEPFvmE) {
         }
     }
     RET(0x2C01);   /* os::ResultOutOfResource */
+}
+/* (inhale) nn::os::SdkAllocateTlsSlot(TlsSlot*, void (*)(unsigned long)) -> Result: the SDK's own slots (nn::movie's,
+   nn::fs's, nn::mem::StandardAllocator's thread cache), 31 down to 17 as the SDK searches, from the table the other TLS
+   calls here use. Lifted, it took them from the lifted TlsManager's table, which FreeTlsSlot here never clears, and
+   their destructors were never called: every nn::movie::Initialize after a Finalize took a new slot (issue #43). */
+HLE(_ZN2nn2os18SdkAllocateTlsSlotEPNS0_7TlsSlotEPFvmE) {
+    for (int i = HOS_TLS_SLOTS - 1; i >= 17; i--) {
+        if (!InterlockedCompareExchange(&slot_used[i], 1, 0)) {
+            tls_slot_zero(i);
+            __atomic_store_n(&slot_dtor[i], ARG(1), __ATOMIC_RELEASE);   /* (after the zeroing) */
+            G32(ARG(0)) = (uint32_t)i;
+            RET(0);
+            return;
+        }
+    }
+    RET(0x1203);   /* os::ResultOutOfResource (the console's search aborts first) */
 }
 
 HLE(_ZN2nn2os11FreeTlsSlotENS0_7TlsSlotE) {

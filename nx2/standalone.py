@@ -30,8 +30,12 @@ OS_NAMESPACES = {"audio", "hid", "oe", "prepo", "nfp", "time", "account", "vi", 
 # (inhale) Free functions of an OS-facing namespace that reach no system service: they only read the bytes they are
 # given, so they stay lifted. As stubs, the two that read a vibration file (.bnvib) left its info zeroed and wrote no
 # value, and Kirby played none of its rumble files (issue #2; tests/test_lifted_vibration_file.py).
+# nn::movie's Initialize, IsInitialized and Finalize count the library's users and allocate its TLS slot: as stubs the
+# slot stayed 0, the game's allocator-context slot, and the movie threads' data went into the game's pool (issue #43;
+# tests/test_tls_slot_reuse.py).
 LIFTED = {"_ZN2nn3hid18ParseVibrationFileEPNS0_17VibrationFileInfoEPNS0_26VibrationFileParserContextEPKvm",
-          "_ZN2nn3hid22RetrieveVibrationValueEPNS0_14VibrationValueEiPNS0_26VibrationFileParserContextE"}
+          "_ZN2nn3hid22RetrieveVibrationValueEPNS0_14VibrationValueEiPNS0_26VibrationFileParserContextE",
+          "_ZN2nn5movie10InitializeEv", "_ZN2nn5movie13IsInitializedEv", "_ZN2nn5movie8FinalizeEv"}
 
 
 def implemented(host=HOST):
