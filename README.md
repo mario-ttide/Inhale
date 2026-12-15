@@ -47,8 +47,8 @@ sessions are lost.
 | Saves | ⚠️ v0.4.0 and v0.4.1 kept no progress from one start to the next (issue #24). Fixed in v0.5.0; see below to bring back the last session's |
 | Controllers | ❓ Few reports yet. Rumble is played since v0.2.0, not yet felt on a pad in play. Local co-op with one controller per player: new in v0.4.1, not yet tried with two controllers. A DualSense on a cable ran at some 44 frames a second up to v0.8.1 (issue #32): its own speaker was opened and fed, though this game sends it nothing. Now its speaker stays off, and headphones in its jack still play the game's sound. Not yet tried on a DualSense |
 | Ultrawide (21:9, 32:9) and other shapes | ⚠️ New in v0.5.0: the world wider, the HUD, menus and movies at their own shape in the middle. Tried at 21:9 and 32:9 without a screen of that shape (the picture checked, not the play). 16:10 and 4:3 fill the screen too, the HUD and menus at their own shape, a little in from the top and bottom (up to v0.5.1 their right edge was cut there; up to v0.6.0 they were drawn too high, by 11% at 16:10). Up to v0.7.0 the menus' 2D effects were stretched on an ultrawide screen and some clipped texts were cut in the wrong place, and at 16:10 a figure's card had two dark lines above and below it. At 16:10 the 3D figure on its card is drawn 11% larger than at 16:9 |
-| ReShade presets | ⚠️ Up to v0.7.0 no preset changed the picture: the row said "Waiting for the gameplay scene" at all times (issue #31). Fixed in v0.8.0: a preset now colours the 3D picture, not the HUD. Warm, Cool and Serfrost (Recommended) checked on an AMD card on Linux; the other looks and a preset of your own go the same way, not tried. Not with the scene under 720 lines (handheld's smaller scene sizes). Depth View and Depth Haze still wait for the game's depth; HDR Vibrance needs native HDR, which this game does not have |
-| HDR | ⚠️ Up to v0.7.0 **Expanded** showed a dark picture with crushed highlights and far too much contrast. Fixed in v0.8.0, not yet checked on an HDR display. **Graphics, HDR** offers Off and Expanded: the game has no HDR of its own, so Native and the HDR tone mapper are gone, and a saved Native runs as Expanded |
+| ReShade presets | ⚠️ Up to v0.7.0 no preset changed the picture: the row said "Waiting for the gameplay scene" at all times (issue #31). Fixed in v0.8.0: a preset now colours the 3D picture, not the HUD. Warm, Cool and Serfrost (Recommended) checked on an AMD card on Linux; the other looks and a preset of your own go the same way, not tried. Not with the scene under 720 lines (handheld's smaller scene sizes). Depth View and Depth Haze still wait for the game's depth; HDR Vibrance needs native HDR (not tried with this game's Native) |
+| HDR | ✅ **Graphics, HDR** offers Off and **Native**. Native is the game's own light: the 3D scene before the game's tone curve, its lights up to your display's peak and the rest of the picture, HUD included, as the game grades it at the paper white, drawn in 16-bit float and sent as HDR10. Checked on an HDR display at 7680 x 2160, switched on and off in play. Expanded (the finished SDR picture stretched to HDR) is gone: a saved Expanded starts as Native. The HDR tone mapper stays hidden |
 | Frame generation | ⚠️ **Auto** works. A fixed **2x** and up can freeze the game for a few seconds now and then (seen on Linux with an AMD card) |
 | Linux | ✅ The AppImage, tested on CachyOS with an AMD Radeon RX 7900 XTX (Mesa). It also starts in clean Ubuntu 22.04 and Fedora |
 | Windows | ✅ The installer, tested on Windows 11 with an NVIDIA RTX 2080 SUPER, built from the extracted folders. The `.nup` route there is still to be tried. Up to v0.3.0 play hitched now and then there (frames of 40 ms and more, on that card and the 780M); fixed in v0.3.1 |
@@ -167,12 +167,21 @@ collection had two dark lines above it and two below on a 16:10 or 4:3 screen. T
 still drawn a little larger than on a 16:9 screen (11% at 16:10).
 **Graphics, Aspect ratio** chooses the shape, after a restart: your monitor's own (the default), the game's 16:9 (with
 bars at the sides), or another your screen has. **Output resolution** then lists that shape's sizes, such as
-3440 x 1440 or 5120 x 1440. The environment variable `HOS_ASPECT` sets a ratio, such as `HOS_ASPECT=2.3889`.
+3440 x 1440 or 5120 x 1440; at 32:9 it lists 7680 x 2160 too, a 32:9 screen at 4K, and at 16:9 6144 x 3456 (6K) and
+7680 x 4320 (8K). The 3D scene is drawn at those sizes too. The environment variable `HOS_ASPECT` sets a ratio, such as `HOS_ASPECT=2.3889`.
 
-**Resolution.** The 3D scene is drawn at your screen's size up to 5120 x 2880 (a 16:9 screen wider than 2560 x 1440),
+**Resolution.** The picture is drawn at the Output resolution: the game's HUD, menus and text, and its 3D scene drawn
+into them, are drawn at the output's own pixels, not at the game's 2560 x 1440 stretched to the screen as up to this
+version (at 7680 x 2160 that was three screen columns to each of the picture's). The 3D scene is drawn at your screen's size up to 7680 x 4320 (a 16:9 screen wider than 2560 x 1440),
 and at 2560 x 1440 on any other 16:9 screen. On a screen of another shape it takes that shape, at least 1440 lines high
-and 2560 wide, and up to the pixels of 5120 x 2880: 3440 x 1440 on a 3440 x 1440 screen, 5120 x 1440 on a 5120 x 1440
-one, 5120 x 2160 on a 5120 x 2160 one, 2560 x 1600 on a 1920 x 1200 one. The
+and 2560 wide, and up to the pixels of 7680 x 4320: 3440 x 1440 on a 3440 x 1440 screen, 5120 x 1440 on a 5120 x 1440
+one, 5120 x 2160 on a 5120 x 2160 one, 7680 x 2160 on a 7680 x 2160 one, 2560 x 1600 on a 1920 x 1200 one. Above 2560 x 1440
+the game's memory for its render targets is made larger to hold the scene with room to spare, by how much RAM your PC
+has: the game's own margin with 48 GB or more, less with 24 GB or less (on a 96 GB PC 2.3 GB at 4K, 3.4 GB at 5120 x
+2880, 4.4 GB at 6K, 6.3 GB at 8K; the game's own is 1.5 GB). The game is also told of that much more
+memory, and with 24 GB of RAM or more of 1 to 4 GB to spare. These are set as the game starts: a change of the Output
+resolution takes effect after a restart. `HOS_RT_POOL_MB=<MB>` (64 to 16384) sets the render targets' memory by hand,
+`HOS_MEMORY_MB=<MB>` the game's memory in all. The
 game's dynamic resolution is off, so the size stays fixed; turn **Graphics, Dynamic resolution** on (docked profile,
 after a restart) to let the game lower it under load. The handheld profile draws the scene at the game's handheld size, 1920 x 1080, and does
 not lower it under your PC's load. On a slow graphics card, such as a laptop's integrated one, choose a smaller

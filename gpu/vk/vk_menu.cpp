@@ -265,11 +265,14 @@ const char* const kLaptopHelpPlain =
     "For integrated graphics with 4 CPU threads or fewer (an i3 laptop's UHD Graphics): the plain window scale without "
     "sharpening, the handheld profile, smaller textures, Intel's shaders one at a time and quick compute builds. The "
     "handheld profile applies after a restart.";
-// (inhale) HDR's help and its contrast's where Native is not offered (menu_option_set): this game has no HDR of its own
-// (docs/design.md#2026-11-26-hdr-in-this-game), so only the SDR picture expanded
+// (inhale) HDR's help and its contrast's in this game (menu_option_set). The game never asks for HDR10; its Native is
+// this fork's: the scene before the game's tone curve, the window drawn in float and encoded at the present
+// (kirby_native.h, docs/design.md#2026-12-15-the-window-texture-at-the-outputs-size-and-native-hdr). Expanded (1, the
+// SDR picture stretched to HDR10) is not offered with this game: the row steps Off <-> Native (set_row), and a saved
+// Expanded runs as Native (menu_option_set)
 const char* const kHdrHelpKirby =
-    "HDR10 out on an HDR display (Windows: Use HDR on in the display settings). Expanded: the game's SDR picture, its "
-    "white at the paper white and its highlights up to the peak.";
+    "HDR10 out on an HDR display (Windows: Use HDR on in the display settings). Native: the game's scene before its tone "
+    "curve, in HDR: its white at the paper white and its lights up to the peak.";
 const char* const kHdrContrastHelpKirby =
     "The HDR picture's contrast around mid grey, as the RenoDX HDR mods grade it: above 100% deeper shadows and brighter "
     "highlights, which ease into the peak brightness; below it flatter.";
@@ -1330,6 +1333,7 @@ void set_row(Row& r, int v, int dir, bool keep = true) {
     if (r.value == &output_pick && output_forced()) return;
     // (nothing else to choose: no change, no save. A saved choice that cannot run here is kept)
     if (row_fixed(r.value)) return;
+    if (r.value == &opts.hdr && !oot_rows() && v == 1) v = dir < 0 ? 0 : 2;   // (inhale: no Expanded with this game, kHdrHelpKirby)
     // (#1633) a module's row: stepped by its own step_fn
     // (an arrow's step alone, the value one step from the row's: a value set as it is, or a jump, is kept as asked)
     if (r.setting && r.setting->step_fn && dir && v == *r.value + dir * r.step) v = r.setting->step_fn(*r.value, dir);
@@ -1575,7 +1579,7 @@ const char* output_field_apply() {
         if (!size_text(output_field.text, &w, &h)) return "Type the width, an x, then the height: 3440x1440.";
         w &= ~7u, h &= ~7u;
         if (!hos_output_size_valid(w, h))
-            return "Not a size the game can draw: at least 640x360, at most 5120x2880's pixels, from 5:4 to 48:9 in shape.";
+            return "Not a size the game can draw: at least 640x360, within 7680x4320 or 5120x2880's pixels, from 5:4 to 48:9 in shape.";   // (inhale: 6K and 8K, hos_wide_size.h)
     }
     if (request_native_preview({w, h}, true)) {
         output_field_show();
@@ -4714,10 +4718,6 @@ void oot_rows_hold() {
         if (r.restart) restart_state.restart_value(restart_slot_of(r), row_restart_value(r));
         if (r.value == &opts.dlss || r.value == &opts.resolution) samplers_changed();   // (their LOD bias, as when the row is set)
     }
-    // (inhale) HDR's Native held at Expanded: this game presents an SDR picture and never asks for HDR10, so Native
-    // would show the same picture, with upstream's tone mapper over nothing (docs/design.md#2026-11-26-hdr-in-this-game).
-    // The row stops at Expanded (menu_option_set)
-    if (opts.hdr == 2) env_override(&opts.hdr, 1);
 }
 bool menu_hold_oot_rows() {
     if (oot_rows()) return false;
@@ -4757,8 +4757,10 @@ void menu_option_set(int id, int value) {
             else if (is_laptop_row(r)) r.help = kLaptopHelpPlain;
             else if (r.value == &opts.shadow_res)   // (inhale: host/kirby_shadow.c sizes the map once, as the file is read)
                 r.help = kShadowHelpKirby, r.hint = hn_shadow_res_kirby, r.restart = true;
-            else if (r.value == &opts.hdr)   // (inhale: Off and Expanded, no Native: design.md, "HDR in this game")
-                r.help = kHdrHelpKirby, r.hi = 1;
+            else if (r.value == &opts.hdr) {   // (inhale: Native is kirby_native.cpp's, design.md, "native HDR")
+                r.help = kHdrHelpKirby;
+                if (opts.hdr == 1) opts.hdr = 2;   // (a saved Expanded, which this game no longer offers: Native)
+            }
             else if (r.value == &opts.hdr_contrast)
                 r.help = kHdrContrastHelpKirby;
         }

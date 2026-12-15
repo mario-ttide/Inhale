@@ -15,6 +15,7 @@
 #include "vk_state.h"
 #include "vk_texture.h"
 #include "menu_module.h"   // (menu_oot_rows: the other game runs)
+#include "vk_work.h"   // (after the others: its commands go through the recorder, in order with the draws' and its barriers')
 
 namespace mkwvk {
 namespace kirby_stereo {

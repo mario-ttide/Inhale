@@ -95,13 +95,16 @@ def check_grading():
         sys.exit("FAIL: hdr_encode.comp's push constants %s are not the 48 bytes framegen_hdr pushes" % shader)
     main = text[text.index("void main()"):]
     # (Native at 100% contrast and exposure 1: the game's PQ codes written as they are, before any decode or encode)
-    through = main.index("if (pc.mode >= 0.5 && pc.contrast == 1.0 && pc.exposure == 1.0 && !cv_enabled(int(pc.colour_vision))) {")
+    # (inhale: mode 2, this game's native HDR, is linear light and never passed through)
+    through = main.index("if (pc.mode >= 0.5 && pc.mode < 1.5 && pc.contrast == 1.0 && pc.exposure == 1.0 && "
+                         "!cv_enabled(int(pc.colour_vision))) {")
     if "imageStore(dst, at, vec4(c, 1.0));\n        return;" not in main[through:through + 200] or \
             through > main.index("pq_decode(c)"):
         sys.exit("FAIL: hdr_encode.comp does not pass Native's PQ codes through as they are at 100% contrast")
     for line in ("if (y > 1e-6 && (pc.contrast != 1.0 || pc.exposure != 1.0)) {",
                  "const float top = pc.peak / pc.white;",
-                 "nits *= shoulder(grade(y), grade(top), top) / y;", "if (pc.mode < 0.5 && yn > pc.peak) nits *= pc.peak / yn;"):
+                 "nits *= shoulder(grade(y), grade(top), top) / y;", "if ((pc.mode < 0.5 || pc.mode > 1.5) && yn > pc.peak) nits *= pc.peak / yn;",
+                 "nits = max(to2020 * max(c, vec3(0.0)), vec3(0.0)) * pc.white;"):
         if line not in main:
             sys.exit("FAIL: hdr_encode.comp's main does not grade as this check expects: %s" % line)
     for white, peak in ((200, 1000), (230, 800), (80, 400), (400, 400), (80, 4000), (400, 4000)):

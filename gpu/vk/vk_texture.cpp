@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "vk_texture.h"
+#include "kirby_native.h"   // (inhale) texture_written: the window texture at the output's size
 #include "vk_new.h"
 #ifdef TRACY_ENABLE
 #include "../../host/hos_tracy.h"   // (INHALE_TRACY: the profiler's zones; nothing in any other build)
@@ -4873,6 +4874,7 @@ static void note_drawn_storage(Texture* tex) {
 }
 void texture_written(Texture* tex, const char* why) {
     if (!tex) return;
+    kirby_native::written(tex);   // (inhale) the window texture written past its output-sized image (kirby_native.h)
     vw_note(*tex);
     tex->only_cleared = false;
     if (tex->sparse && !tex->gpu_written) {
