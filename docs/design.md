@@ -3757,3 +3757,218 @@ second with it against 60 without. LeiaSR on a PC with SpatialLabs and its servi
 weaver is made (input 5120 x 1440), its picture is shown in the window. **Not checked:** the 3D on the display by a
 viewer (with no face before the camera the weaver shows one eye), other stages, cutscenes, the handheld profile, frame
 generation and HDR with 3D, other GPUs. The particles that the GPU simulates (compute) run twice a frame in 3D.
+
+### 2026-12-15: a 7680 x 2160 output
+
+A 32:9 screen at the 4K output (7680 x 2160) was not a size the game took: it has more pixels than 5120 x 2880
+(`hos_output_size_valid`), so the Output resolution row offered 6256 x 1760 for such a screen (the shape at
+`hos_wide_max_px`'s 5120 x 2160 pixels), stretched to it. Now a size within 7680 x 2160 is taken as well (16:9 sizes
+are as before: none past 5120 x 2880's pixels), 32:9's common sizes list it, and an output of a shape of its own takes
+its own pixels as its picture (`hos_wide_max_px_for`, host and menu alike). A 16:9 output widened to a 32:9 screen
+keeps the cap (3840 x 2160 there: 6256 x 1760), since its pool is scaled and not held to 900 MB; 7680 x 2160's own pool
+is the 900 MB of every output past 3840 x 2160's pixels (`hos_rt_pool_size`), and its scene keeps to 5120 x 2880's
+pixels (`kirby_scn_shape`: 7240 x 2036).
+
+Run (RTX 5090, Windows, headless, `output_res=7680x2160`, the seed save into play and a walk): `oe: output resolution
+7680x2160`, `boot: widescreen: picture 7680x2160, scene 5760x1620`, `kirby: 3D frame 7240x2036`, 60.0 presents a
+second, 1798 draws a frame, the stage drawn whole. Tests: `tests/test_display_modes.py`, `tests/test_output_resolution.py`.
+**Not checked:** a 7680 x 2160 screen or window (the run is headless), other stages, a boss, VRAM use, AMD. The menu's
+message for a size it refuses still names 5120 x 2880's pixels only (a translated text of upstream's).
+Since the next note a size within 7680 x 4320 (8K) is taken, not only within 7680 x 2160.
+
+### 2026-12-15: the window texture at the output's size, and native HDR
+
+**What was wrong.** Whatever the Output resolution, the picture on the screen was 2560 x 1440 pixels stretched. Docked, the
+game draws its picture into a corner of a 3840 x 2160 RGBA8 window texture, 2560 x 1440 of it (`nvnWindowSetCrop`): Copy
+puts the 3D scene (drawn at the output's size, `host/kirby_res.c`) there at that size, the HUD and menus are drawn over it
+at that size, and the present stretched the crop to the screen. At 7680 x 2160 that was three screen columns for each of
+the picture's: stair-stepped edges, soft text. The scene's own resolution was never the limit.
+
+**The picture at the output's size** (`gpu/vk/kirby_native.{h,cpp}`). At each present the presented window texture gets an
+image of its crop times one scale s, the same along both axes (s = the larger of output / crop along each axis, at most 4):
+7680 x 4320 (s = 3) for 7680 x 2160, 6144 x 3456 (s = 2.4) for 6K, 7680 x 4320 for 8K. Every pass whose one colour target
+is that texture draws into the image instead (`vk_draw.cpp` `targets`): its viewport (the default one too, the game's
+whole texture), scissor and clears scaled by s about the crop's corner. Those passes (the HUD's) also bind the scene's
+depth target, which is replaced by a depth image of the same size, the game's depth blitted into it (nearest) whenever the
+game wrote it since. A fragment program's `gl_FragCoord` is the game's pixel again through the shader recompiler's
+rescaling pass (`resolution_info.active`, on in `vk_shader.cpp make_profile`, with the down factor 1 / s pushed for those
+passes and 1 elsewhere; the render area pushed is the game's), so effects that read it (the glass buttons' noise) look
+as the game drew them. The present shows the image. The game's own texture gets the picture back, made smaller
+(`shaders/kirby_window.comp`), at each present and before a draw samples it (the pause menu's and the glass buttons'
+captures, the next frame's history); what the GPU writes into the game's texture some other way is taken into the image
+before the next pass draws there.
+
+**The scene at 6K and 8K.** At first the 3D scene kept to 5120 x 2880's pixels (`kirby_read_done` shaped anything larger
+with `kirby_scn_shape`): 5120 x 2880 at 6K and 8K, drawn into the window image by Copy at the output's size, with the
+HUD, menus and text at 6K and 8K. The reason given, a 900 MB pool, was wrong: that is upstream's game's
+(`hos_rt_pool_size`, never called in this one). The next note finds this game's own limit and draws the scene at the
+output's size. `hos_output_size_valid` takes a size within
+5120 x 2880's pixels or within 7680 x 4320 (host and `nx2/pipeline_share.py`), and 16:9's common sizes list 6144 x 3456
+and 7680 x 4320.
+
+**The white glass buttons: the recorder.** The first runs drew the title screen's glass buttons white, glowing, with no
+frost, at every scale, 1:1 too; dumps of each pass (`RX_VK_DUMP`) were right, as was everything with a dump asked for.
+A dump turns Threaded rendering off. With it on, `vk_work.h` routes a draw's commands through the recorder thread's ring
+(`vk_recorder.h`); `kirby_native.cpp` did not include it, so its barriers, copies and dispatches went to the driver at
+once, ahead of the passes still in the ring: the capture the glass samples was made before the window was drawn. It
+includes `vk_work.h` last now, as every file that records the replay's commands does. (`kirby_stereo.cpp` and
+`kirby_stereo_leia.cpp` recorded commands without it as well: the next note.)
+
+**Native HDR** (the HDR row's Native, with an HDR10 swapchain). Before, this game's HDR was only Expanded: the finished
+8-bit SDR picture with its top stretched towards the peak, which lifts the HUD and the sky as much as the lights. Now
+Native is offered again for this game, and it is the game's own light. The scene is linear light in a B10G11R11 target
+until ScreenFilter (`5be22000a0782116`) tone-maps and grades it to 0..1 in place. That pass's input is copied aside; at
+Copy (`272f3b6f806b3a33`) `shaders/kirby_hdr.comp` gives the graded scene its highlights back: below the shoulder the
+picture is the game's grade as it is (the paper white its white), towards white the light follows the scene before the
+tone map, scaled to the grade (the exposure measured each frame where the tone curve is near straight, smoothed), rolled
+off onto the peak, never darker than the grade. Copy draws that into an RGBA16F window image, the HUD is drawn over it at
+the paper white, and `hdr_encode.comp` mode 2 encodes the light (Rec. 709 to 2020) to PQ for the HDR10 swapchain. The
+graded scene is put back after Copy, as the game's next frame reads it. HDR contrast still grades; the peak and paper
+white rows set the roll-off and the white. Expanded is unchanged.
+
+**Checked.** Headless runs (RTX 5090, Windows): at 7680 x 2160 `vk: native size: window texture 3840x2160, crop 0,0
+2560x1440, drawn at 7680x4320 (scale 3.000) for a 7680x2160 picture`; at 8K and 6K `drawn at 7680x4320 (scale 3.000)`
+and `drawn at 6144x3456 (scale 2.400)`, the scene `5120x2880`. Shots against the stretched picture: the edges' 3 x 3
+stair steps gone, text and the HUD sharp; the title screen's glass buttons as the game's own at 2560 x 1440 (1:1 with the
+image forced on) and at 7680 x 2160. Native HDR's light path with the switch forced on (no HDR display headless): a walk's
+shots of the RGBA16F image (clamped and encoded for viewing) show the whole picture, HUD and all, as the SDR walk. Tests:
+`tests/test_kirby_hdr.py` (Native kept for this game), `tests/test_hdr_encode.py` (mode 2 not passed through, limited to
+the peak), `tests/test_display_modes.py`, `tests/test_output_resolution.py`, `tests/test_menu_env_overrides.py`, and the
+fixtures of the code cut from `vk_draw.cpp`, `vk_replay.cpp` and `vk_texture.cpp`.
+**Not checked:** Native HDR on an HDR display (how bright the lights come out, the roll-off, the HUD's white), frame
+generation, DLSS and the other upscalers with the image, the handheld profile, LeiaSR and 3D with it, AMD and Intel, VRAM
+at 8K (the image is 7680 x 4320 RGBA8, 133 MB, or RGBA16F, 265 MB, and a depth image as large).
+
+**The image made again lost the device** (found the same day). Turning Native HDR on during play stopped the game at
+7680 x 2160 with `VK_ERROR_DEVICE_LOST`, the GPU's last checkpoint at the draw after ScreenFilter. The image is made again
+whenever HDR's Native, the 3D mode or the picture's size changes, and `drop` gave the old image and views to
+`destroy_image_later`, which destroys at once on the reaper's thread: it is for images nothing can use any more, and the
+frame's draws into the old image and the present that showed it were still on the GPU. So the GPU drew into freed memory.
+The same signature ended a headless 8K run whose picture's size changed at frame 600 (`picture` asks again every 600th
+time, and its first answer there came before `HOS_ASPECT` took effect: 6256 x 1760, then 7680 x 4320). Now everything
+`kirby_native.cpp` lets go (both drops, the HDR scene's copy and its storage view) goes on a list freed once the GPU's
+timeline is past `vk_retirement_value` at the letting go and 4 frames have gone by, never at 0, as `vk_fsr3_inputs.cpp`
+does; `note_present` frees what is due. **Checked:** headless, the 3D mode switched on and off 6 times at 7680 x 4320
+and at 7680 x 2160 (`work/toggle.sh`, the control bridge's `option set stereo_mode`), each turning the image away and
+making it again: no stop, 60 fps; the old code lost the device at the first switch. `tests/test_kirby_native_retire.py`.
+**Not checked:** Native HDR switched on during play on an HDR display (an HDR10 swapchain cannot be had headless): it
+takes the same path.
+
+**Expanded gone** (the same day). With Native in, Expanded (the HDR row's 1: the finished SDR picture stretched to
+HDR10 by `hdr_encode.comp` mode 0) has no use in this game, and the row offers Off and Native. The values stay as
+upstream's module has them (`gpu/vk/menu/hdr.cpp`, saved as `hdr=0` and `hdr=2`): `set_row` steps the arrows over 1
+both ways while this game runs (a 1 set as it is goes to 2), and `menu_option_set`, when the host says which game runs,
+starts a saved Expanded as Native (the file has 2 at the next save). The other game keeps all three. The help
+(`kHdrHelpKirby`) and its translations lost the Expanded sentence. `tests/test_kirby_hdr.py`.
+
+### 2026-12-15: the render targets' pool at 8K
+
+**3D and the recorder.** `kirby_stereo.cpp` and `kirby_stereo_leia.cpp` record their copies, blits and barriers into the
+command buffers `stereo_recording` (`vk_replay.cpp`) begins, between two `full_barrier`s that go through the recorder's
+ring (`vk_work.h`); theirs went to the driver at once, ahead of the barriers and of passes still in the ring, the order
+of the glass buttons' bug above. Both include `vk_work.h` last now. Runs with Threaded rendering on (the default):
+`INHALE_STEREO=sbs` at 3840 x 2160 and `INHALE_STEREO=ou` at 7680 x 4320, 3000 presents each, 59.9 a second, both eyes
+drawn whole with the HUD in each (`work/walks/vsbs`, `vou8`). LeiaSR was not run (it needs the display).
+
+**The limit.** The scene at 7680 x 4320 (the cap of `kirby_scn_shape` lifted) drew black under a blank HUD from the first
+stage on, as in "the scene at 5120 x 2880". With `HOS_NVN_LOG_OBJECTS=1` the cause shows: the scene's last targets and
+the HUD's (`7680x4320 format 0x3f`, `0x35`, the HUD's small ones) are made with no memory pool (`nvnTextureInitialize`
+at 0), so the renderer has no image for them (`texture slot ...: no image for it ... gpu 0`, 45 lines; none at any
+smaller output). The game places them in one pool it makes at boot, 0x60000000 bytes (1.5 GB, `mov w8, #0x60000000` at
+main+0x66dce8, among the pools main+0x66dc00 makes), and at 7680 x 4320 it was full (the textures in it reached its end).
+That pool's storage comes from the first of the two heaps the game maps at boot (main+0x661ba0: 0xa8f2ec30 bytes, 2703
+MB, `AllocateMemoryPages` from main+0x661c38; the second, 2900 MB, is the textures' pool whole). The pool alone made
+larger: 2047 MB boots and still leaves 18 targets without memory, 2112 MB makes the game stop on a later allocation
+(`svcBreak`), 3456 MB finds no storage (`memory pool without storage (flags 0xa1 size 0)`). The heap's size is fixed;
+`HOS_MEMORY_MB` (the console's total) does not change it. The 900 MB pool the earlier notes name is upstream's game's
+(`hos_rt_pool_size`), never called in this one.
+
+**The patch** (`nx2/kirby_rt_pool.py`, `host/kirby_res.c`). C after each of the two moves: the pool's size becomes
+`kirby_rt_pool_bytes`, the game's 1.5 GB up to a 5120 x 2880 scene and scaled with the scene's pixels past it, in 16 MB
+steps (2224 MB at 6K, 1728 MB for a 7680 x 2160 picture, 3456 MB at 8K); the heap's grows by as much
+(`kirby_rt_heap_bytes`: 4623 MB at 8K). `HOS_RT_POOL_MB` sets the pool (64 to 4095 MB), the heap following. The handheld
+profile keeps the game's. Both are read at boot, from the output and the picture's shape (`kirby_scene_size`, which
+`kirby_read_done` uses too). With it the scene is drawn at the output's size up to 7680 x 4320's pixels
+(`kirby_scn_shape`, `kirby_scn_patch` up to 7680 wide): 7680 x 4320 at 8K, 6144 x 3456 at 6K, 7680 x 2160 at 7680 x 2160
+(7240 x 2036 before).
+
+**Checked.** Headless runs (RTX 5090, Windows, the seed save into the first stage, 3000 presents, `work/walks/`): 8K
+(`s8kh`): `kirby: 3D frame 7680x4320`, no texture without memory, the stage whole under its HUD, 60.0 presents a second,
+VRAM 3.9 GB, the game's mapped pages 8716 MB at most (the console's total, 9809, is not enforced: `HOS_PAGES_LIMIT`).
+6K (`v6k`), 7680 x 2160 (`v32`) and 2560 x 1440 (`v1440`, the game's pool, no heap line): 60.0 a second, none without
+memory. Tests: `nx2/test_kirby_rt_pool.py` (the two words, the hooks, another build left alone), `tests/test_kirby_res.py`
+(the sizes up to 7680 x 4320, the pool and heap; it fails on Windows before and after, its fixture calls `setenv`: run
+here with a shim for it, it passes). The menu's message for a size it refuses names 7680 x 4320 now (its translations in
+`menu_i18n_inhale.h`, the old text retired).
+**Not checked:** a whole playthrough at 8K (later stages, bosses, the pause menu's capture and every effect at 3.4 GB),
+a PC with less RAM (the game maps 1.9 GB more at 8K), AMD and Intel, frame generation and the upscalers at 8K.
+
+### 2026-12-15: the render targets' pool by the PC's memory
+
+The pool above was scaled to the first stage's need and no more, and below 5120 x 2880's pixels it kept the game's 1.5
+GB. Measured with `HOS_NVN_LOG_OBJECTS=1` (the highest end of a texture placed in the pool, the first stage, 3000
+presents): 622 MB at 2560 x 1440, 864 at 3840 x 2160, 1319 at 5120 x 2880, 1437 at 7680 x 2160, 2556 at 7680 x 4320;
+about 380 MB and 66 MB a million pixels. The game's 1.5 GB is 2.5 times its need at its own 2560 x 1440 (the margin
+the game was made with, for the stages heavier than the first), but only 1.16 times at 5120 x 2880, and the scaled
+pool at 7680 x 4320 1.35 times. A stage or a boss with more targets than the first would leave targets without memory
+there.
+
+Now (`kirby_rt_pool_for`, `host/kirby_res.c`) past 2560 x 1440 the pool is that need times a margin by the RAM
+(`host/kirby_mem.c` `kirby_ram_mb`): 2.5, the game's own, with 48 GB or more, 1.75 with 24 GB or more, 1.35 below or
+not known; never under the game's 1.5 GB, at most 16 GB (past 4 GB as the next section says). The heap grows by as
+much as before. On this PC (96 GB): 2320 MB at 4K, 3392 at 5120 x 2880, 3696 at 7680 x 2160, 4464 at 6K, 6432 at 8K.
+The margin costs RAM: the process's
+private memory grew by about as much as the pool (14355 MB at 5120 x 2880 against 12682 with the game's pool).
+
+The memory the game is told it has (`hos_total_memory`, the console's 9809 MB) grows too, at boot (`kirby_memory_more`,
+one line in `host/hos_main.c` after the picture's size is known): by the heap's growth, so the game has as much free as
+on the console, and with 24 GB of RAM or more by 1 GB, with 48 GB or more by 4 GB, so that a stage mapping more than
+the first never finds none free (the game's mapped pages: 6796 MB at 2560 x 1440, 9340 at 8K with the 4080 MB pool).
+Nothing past the total is refused unless `HOS_PAGES_LIMIT` is set, but the game is told `used` held to the total, and
+its free memory would read 0 there. `HOS_MEMORY_MB` set: left as it says.
+
+The renderer's own sizes already follow the card (`device_policy.h`: textures 11000 MB, mirrors 3072, shadows 3927 on
+this 32 GB card); over them it evicts or remakes rather than fails. One held this game back at 8K: the render target
+pool's bound (`target_pool.h`, a twelfth of the allowance) stopped at 768 MB, three of 8K's 253 MB scene targets. Its
+most is 3072 MB now (2618 MB on this card).
+
+**Checked.** Headless runs (RTX 5090, 96 GB, Windows, the seed save into the first stage, 3000 presents,
+`work/walks/m*`): 2560 x 1440 (the game's pool, 13905 MB told), 3840 x 2160, 5120 x 2880, 7680 x 2160 and 7680 x 4320
+(4080 MB pool, 5247 MB heap, 16449 MB told, `render target pool: up to 2618 MB`): each 60.0 presents a second, no
+texture without memory, no stop. Tests: `tests/test_kirby_res.py` (the pool and the total by size and RAM, with a
+`setenv` shim here), `tests/test_target_pool_cap.py`.
+**Not checked:** PCs with 16 or 32 GB of RAM (the margins are chosen, not measured there), a stage heavier than the
+first at any size, whether the game's 2.5 margin at 2560 x 1440 is ever used.
+
+### 2026-12-15: the render targets' pool past 4 GB
+
+The pool was held to 4080 MB because the game keeps a pool's size in 32 bits on its way to NVN: 6432 MB (8K's 2.5
+times) became 2336 MB. Traced in the code (`nx2/kirby_rt_pool.py`): `main+0x844318`, which makes each of the game's
+pools, allocates the storage with the size in a 64-bit register (x22) and keeps it so in the pool's record, but writes
+it into a builder record of its own as a word, `{u32 flags, u32 size, u64 storage}` (`str w22, [sp, #4]` at
+`main+0x844438`), and `main+0x63e7e8` reads that word for `nvnMemoryPoolBuilderSetStorage` (`ldr w2, [x19, #4]` at
+`main+0x63e834`). The rest of the way is 64-bit: the targets' allocators (`main+0x86a360`, `main+0x86aa80`) take
+`{size, storage}` as doublewords, and the host's `nvn_pool_builder` and `nvn_pool` hold 64-bit sizes. The record
+cannot be widened in place (its storage pointer follows the word), so C after the store notes the whole size and the
+word's guest address, per thread (`kirby_pool_size_note`, `host/kirby_res.c`), and C after the load gives the whole
+size back when it reads that address with the same low 32 bits, once (`kirby_pool_size_wide`). A pool under 4 GB
+reads back unchanged.
+
+With that the pool reached NVN whole (`nvn: pool ... size 0x192000000`), and the next pool, the textures' 2900 MB heap,
+found no memory: both heaps come from the game's root allocator (`main+0x2c10e38`, made by `main+0x6641e0`), which
+allows at most `0x24a000000` bytes (9376 MB, or the free memory the system reports if less) in `0x500000000` bytes of
+address space. The heaps take 5603 MB of it on the console; a 7599 MB first heap left too little for the second. C
+after each of the two constants (`main+0x664200`, `main+0x6642a8`) grows it by the pool's growth
+(`kirby_rt_root_bytes`), so the rest of the game keeps the 3773 MB it has there on the console; the free memory the
+system reports already grows by as much (`kirby_memory_more`). (`main+0x661bf0` spins forever when the root allows 8895
+MB or less: it never does here.) So `KIRBY_RT_POOL_MOST_MB` is 16384 now, and `HOS_RT_POOL_MB` takes 64 to 16384.
+
+**Checked.** Headless runs (RTX 5090, 96 GB, the seed save into the first stage, 3000 presents, 16:9 by `HOS_ASPECT`,
+`work/walks/w*`): 7680 x 4320 with a 6432 MB pool (7599 MB heap, 18801 MB told): 60.0 presents a second, no texture
+without memory, the high water 2556 MB as with the 4080 MB pool, private memory 15156 MB, the picture right; 6144 x
+3456 with 4464 MB, 2560 x 1440 with the game's: both 60.0. One 8K run lost the GPU device at frame 601 just after
+Windows changed its audio output; the same run again did not, and no other did. Tests:
+`nx2/test_kirby_rt_pool.py` (the six words and their hooks), `tests/test_kirby_res.py` (the sizes, the root's
+growth, the note and the widening).
+**Not checked:** a target placed more than 4 GB into the pool (the first stage reaches 2.5 GB of it; the allocators
+read as 64-bit, but no run went there), the game's other pools past 4 GB (none is).

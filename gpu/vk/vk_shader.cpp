@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "vk_new.h"   // (NewNothrow)
+#include "common/settings.h"   // (inhale: make_profile, the rescaling pass)
 #include "shader_recompiler/backend/spirv/mma_layout.h"
 #include "shader_recompiler/ir_opt/passes.h"
 #include "shader_recompiler/ir_opt/fragment_output_guard.h"
@@ -652,6 +653,10 @@ bool handle_tables_on() {
 }
 
 Shader::Profile make_profile() {
+    // (inhale) Eden's rescaling pass on: a fragment shader's gl_FragCoord times the down factor each draw pushes (1, or
+    // 1 / scale in a pass drawn into the output-sized window image: kirby_native.h), so a HUD panel that reads its frosted
+    // capture at gl_FragCoord reads the game's pixel. Up scale 1: its texture and image rescales are the same values
+    Settings::values.resolution_info.active = true;
     Shader::Profile p{};
     p.supported_spirv = 0x00010600;
     p.unified_descriptor_binding = true;

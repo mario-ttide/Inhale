@@ -28,6 +28,7 @@ struct {
     std::vector<VkImageView> swap_views{17};
 } dev;
 std::atomic<bool> present_native_pq{false};
+namespace kirby_native { bool present_linear() { return false; } }   // (inhale: native HDR off here)
 struct Host { float (*aspect_ratio)(); };
 float ratio = 43.0f / 18.0f;
 int aspect_calls = 0;

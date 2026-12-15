@@ -67,6 +67,8 @@ FIXTURE = r'''#include <algorithm>
 #pragma GCC diagnostic ignored "-Wdangling-reference"
 #endif
 namespace mkwvk {
+struct Texture;
+namespace kirby_native { void written(const Texture*) {} }   // (inhale: the output-sized window image, none here)
 using Ranges = std::vector<std::pair<uint64_t, uint64_t>>;
 struct Texture {   // (the fields the code cut out uses, as gpu/vk/vk_texture.h has them)
     uint32_t width = 64, height = 64, layers = 1;

@@ -71,6 +71,7 @@
 #include "shader_recompiler/backend/spirv/mma_layout.h"   // (graphics_table_loads, mesh_fallback_pages: replay_start)
 #include "flush_owed_inhale.h"   // (inhale: a blocking wait's fence sends the batch its submit lands in, held after its send)
 #include "kirby_upscale.h"   // (inhale: the part of the window texture a present shows, for the upscale stand-in)
+#include "kirby_native.h"   // (inhale) the window texture at the output's size, native HDR
 #include "kirby_stereo.h"   // (inhale: stereoscopic 3D, the second eye replayed at the present)
 #include "vk_work.h"   // (after the others: counts the commands that do GPU work, for full_barrier)
 
@@ -5637,6 +5638,7 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
                  t ? t->d.width : 0, t ? t->d.height : 0, t ? t->d.format : 0,
                  tex ? (tex->gpu_written ? "rendered" : "never rendered") : "no image");
         if (tex) src = tex->image, sw = tex->width, sh = tex->height;
+        if (tex) kirby_native::note_present(r.cmd, tex, crop);   // (inhale) the window texture at the output's size (kirby_native.h)
         if (t && !dropped_output) temporal_note_present(t->d.width, t->d.height);   // (RX_VK_DLSS_PREWARM: the size its feature is made for)
         if (trial.generation && t) {
             trial.serial = t->serial;
@@ -5682,6 +5684,13 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
             uint32_t lw = 0, lh = 0;
             if (const VkImage woven = kirby_stereo::leia_woven(&lw, &lh))
                 src = woven, sw = lw, sh = lh, crop = nullptr, direct_view = VK_NULL_HANDLE, direct_scale = false, source_srgb = false;
+        }
+        // (inhale) the picture drawn at the output's size shown in place of the game's 2560 x 1440 part of its window texture;
+        // with native HDR, linear light that the HDR pass encodes (kirby_native.h)
+        if (kirby_native::Source ns; tex && kirby_native::present_source(tex, &ns)) {
+            src = ns.image, sw = ns.w, sh = ns.h, crop = nullptr, source_srgb = false;
+            if (direct_view || ns.linear) direct_view = ns.view;
+            if (ns.linear) direct_scale = true;
         }
         // (frame interpolation: made frames and this one shown by the display thread, vk_framegen.cpp. Recorded
         // after the submit that signals the present's value, in a submit of its own: the game waits for that value
@@ -6733,7 +6742,8 @@ void present_image_with_trial(VkImage src, uint32_t sw, uint32_t sh, const int c
     // format the game presents (do_present): at 100% contrast it writes the game's PQ codes as they are. Never blitted from its
     // image: a blit converts from the image's own format, not the picture's)
     const bool native_pq = present_native_pq.load(std::memory_order_relaxed);
-    const VkImage scaled = allow_scale && src && view ? framegen_scale(f.cmd, view, src, sw, sh, crop, rect.w, rect.h, native_pq) : VK_NULL_HANDLE;
+    // (inhale: native HDR's linear picture is already the output's size, and the scale pass writes 8 bits: kirby_native.h)
+    const VkImage scaled = allow_scale && src && view && !kirby_native::present_linear() ? framegen_scale(f.cmd, view, src, sw, sh, crop, rect.w, rect.h, native_pq) : VK_NULL_HANDLE;
     // (longshot) the Insert menu's HDR: the picture (scaled, or the game's own with its crop) to HDR10, copied in as the SDR one is
     const int colour = menu_colour_vision_mode();
     const bool correct_sdr = src && !dev.hdr && colour_vision::enabled(colour);

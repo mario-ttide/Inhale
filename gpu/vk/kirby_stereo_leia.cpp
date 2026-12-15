@@ -28,6 +28,7 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #endif
+#include "vk_work.h"   // (after the others: its commands go through the recorder, in order with the barriers around them)
 
 namespace mkwvk {
 #ifdef _WIN32
