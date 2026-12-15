@@ -220,8 +220,10 @@ void test_toggle_text_isolation() {
     pad_raw_now = 1u << HOS_PAD_UP;
     routed_tick();
     CHECK(is(output_field, "1920x8001", 8));
-    now += 350000000LL;
-    routed_tick();   // actual menu repeat still cycles characters, never a gameplay latch
+    for (int k = 0; k < 22; k++) {   // (held through 352 ms of 60 Hz ticks: one jump of the clock is a stalled frame,
+        now += 16000000LL;           // which the repeat no longer counts as held, test_menu_repeat_stall.py)
+        routed_tick();   // actual menu repeat still cycles characters, never a gameplay latch
+    }
     CHECK(is(output_field, "1920x8002", 8));
     pad_raw_now = 0;
     routed_tick();

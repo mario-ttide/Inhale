@@ -3854,6 +3854,20 @@ making it again: no stop, 60 fps; the old code lost the device at the first swit
 **Not checked:** Native HDR switched on during play on an HDR display (an HDR10 swapchain cannot be had headless): it
 takes the same path.
 
+**The HDR row stepped twice** (found the same day, with a controller). One press of Right on the HDR row went Native ->
+Off -> Expanded, or Expanded -> Native -> Off; Off -> Expanded stepped once. The log had each value's present line a few
+lines after the last, a swapchain made in between. The menu's held-arrow repeat (`vk_menu.cpp`, after 0.35 s held)
+reads the D-pad from the game's last read of the pads (`host/nn_hid.c` `pad_raw_now`), not the pad now, and a change of
+HDR remakes the swapchain and the picture's image, a frame of half a second and more: the first tick after it still saw
+the D-pad down, "held" through the stall, and repeated the press. Off -> Expanded remakes the swapchain but not the
+image, a shorter frame. Now a gap of more than 150 ms between ticks starts a held arrow's delay again: a stall is not time
+held. Scripted presses (`RX_VK_MENU_SCRIPT`, windowed on the HDR display: Native, Off, Expanded, Native, Off, Expanded,
+Native for six Rights) stepped once each before the fix too: they are presses, not held pads.
+`tests/test_menu_repeat_stall.py` (a tap before a stall: no repeat; a hold: the first repeat at 0.35 s, then 12 a
+second; a hold through a stall: 0.35 s after it), and `tests/test_menu_text_field.py`'s held D-pad now ticks at 60 Hz
+rather than jumping the clock 350 ms at once (a jump is a stall now). **Not checked:** with a controller in the game
+(the test runs press no pads and hold none).
+
 **Expanded gone** (the same day). With Native in, Expanded (the HDR row's 1: the finished SDR picture stretched to
 HDR10 by `hdr_encode.comp` mode 0) has no use in this game, and the row offers Off and Native. The values stay as
 upstream's module has them (`gpu/vk/menu/hdr.cpp`, saved as `hdr=0` and `hdr=2`): `set_row` steps the arrows over 1
