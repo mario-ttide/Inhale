@@ -83,6 +83,7 @@
 #include "movie_upscale_policy.h"
 #include "skip_code.h"
 #include "kirby_post.h"   // (inhale) the Depth of field row
+#include "kirby_stereo.h"   // (inhale) stereoscopic 3D
 #include "kirby_reshade.h"   // (inhale) ReShade on this game's scene
 #include "kirby_route.h"   // (inhale) the FPS counter footer's record for this game
 #include "kirby_upscale.h"   // (inhale) the stand-in for this game's upscale network
@@ -4512,6 +4513,19 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         const uint64_t want = used ? std::max<uint64_t>(used, 16) : std::max<uint64_t>(u.size, 16);
         const uint64_t n = std::min<uint64_t>(std::min<uint64_t>(want, u.size ? std::max<uint64_t>(u.size, 16) : want),
                                               dev.props.limits.maxUniformBufferRange);
+        // (inhale) stereoscopic 3D's second eye: a buffer that holds the scene camera, copied with the second eye's camera in it
+        // (kirby_stereo.h). A copy of its own every time: an overlay's copy may be shared, and patched twice it would move twice
+        // (room first, for the copy and the overlay's: stream_reserve(n, align) twice over)
+        if (kirby_stereo::second_eye() && kirby_stereo::wants_patch(u.addr, n) && stream_reserve(n, align) &&
+            stream_reserve(2 * n, align)) {
+            const uint64_t at = stream_alloc(n, align);
+            if (at == UINT64_MAX) return bi;
+            const uint64_t over = ub_overlay(u.addr, n, cur->mapped, stream_alloc, align);
+            if (over != UINT64_MAX) std::memcpy(cur->mapped + at, cur->mapped + over, n);
+            else if (!memory_read_as_submitted(u.addr, cur->mapped + at, n)) std::memset(cur->mapped + at, 0, n);
+            kirby_stereo::patch_ubo(cur->mapped + at, n);
+            return {cur->stream, at, n};
+        }
         {   // (the Grass distance row: grass_reach)
             uint16_t words[2];
             int power[2];
@@ -9143,6 +9157,7 @@ void draw(VkCommandBuffer cmd, NvnState& s, const DrawArgs& d) {
     if (at.n && at.color[0] && at.depth) {
         temporal_note_scene_draw(at.color[0], at.width, at.height, at.depth, s.ubo[0][0].addr, s.ubo[0][0].size);
         fsr3_inputs::note_scene_draw(at.color[0], at.width, at.height, at.depth, s.ubo[0][0].addr, s.ubo[0][0].size);
+        kirby_stereo::note_scene_draw(s, at.width, at.height);   // (inhale) the scene camera for stereo's second eye
         if (upscale_route::wanted() && s.ubo[0][0].addr && s.ubo[0][0].size >= 0x230 && route_scene_format(at.color[0]->format))
             upscale_route::note_scene(at.width, at.height);
     }

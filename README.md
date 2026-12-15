@@ -55,6 +55,7 @@ sessions are lost.
 | AMD cards on Windows | ⚠️ One tried, a Radeon 780M (integrated): v0.2.0 draws coloured discs over the picture there. Fixed in v0.3.0, checked on that card in the first stage only |
 | Intel cards | ⚠️ Iris Xe on Linux (Mesa) tried. Up to v0.3.1, Kirby and the enemies were drawn as clear shapes there. Fixed in v0.4.1. Integrated ones are slow: 20-28 frames a second reported on an Iris Xe with the handheld profile, 11 on a UHD 620 (23 with **Handheld scene size** 960 x 540, see Resolution below) |
 | Slow graphics cards | ⚠️ The game keeps its speed down to 20 frames a second and is in slow motion under that. New in v0.7.0: **Graphics, Frame rate** 30, a steady 30 frames a second at the game's speed, for a card that holds 30 but swings under 60 (checked on an AMD card on Linux). On a card under 30 it is slower than 60: on an Intel UHD 620 the handheld profile runs at the game's speed at 640 x 360 and 960 x 540 (28 and 24 frames a second) and at about half speed at 1280 x 720 (16). Also new in v0.7.0: **Graphics, Keep speed under 20 FPS**, off unless you turn it on, which keeps the game's speed down to 10 frames a second (on that UHD 620, full speed at 1280 x 720 at 14 to 15 frames a second, and at 1920 x 1080 at 11). Not tried against bosses, mouthful forms or timed minigames: see Frame rate below |
+| Stereoscopic 3D | ⚠️ New: **Graphics, Stereoscopic 3D**, two camera views of each frame, shown side by side, over-under, or woven for a LeiaSR display (Acer SpatialLabs, Samsung Odyssey 3D). Side by side and over-under checked headless on an NVIDIA RTX 5090 on Windows, in the first stage (both eyes' lighting and shadows right, the depth the right way round). LeiaSR: the weaver starts and its picture is shown on a PC with SpatialLabs installed; the 3D effect itself not yet looked at by a viewer in front of the display. See Stereoscopic 3D below |
 | Cards without mesh shaders (such as NVIDIA GTX 10 and AMD RX 5000) | ⚠️ Should run through a slower compute path (upstream's). Not tried with this game |
 
 ## Install and play
@@ -124,6 +125,21 @@ memory), **High** 2800 (about 47 MB), **Highest** 4096 (about 101 MB). **Auto**,
 graphics card's memory: the game's size on 4 and 6 GB, High on 8 GB, Highest on 12 GB or more. The game softens its
 shadows' edges, so the gain is small: edges a little tighter. On an RX 7900 XTX at 3840 x 2160, Highest costs about
 0.5 ms of GPU time a frame over the game's size. The handheld profile keeps the game's own size.
+
+**Stereoscopic 3D.** **Graphics, Stereoscopic 3D** draws every frame from two cameras, one for each eye, and shows
+them as the mode says: **Side by side** (each eye at half the width: 3D TVs, projectors, headsets, cross- or
+parallel-viewing), **Over-under** (each eye at half the height), or **LeiaSR**, which weaves the two eyes for a
+light-field display such as Acer SpatialLabs or Samsung Odyssey 3D through the display's own runtime (install the
+display's software; the game is then played in a window or full screen on that display, where the runtime follows your
+eyes). The lighting, the shadows, the fog and the depth of field are computed for each eye; the HUD and the pause menu are at the screen's
+depth. **3D depth** is how far apart far things are in the two pictures (2% of the width by default), **3D
+convergence** the distance from the camera that lies at the screen (nearer comes out of it), and **Swap eyes** swaps the
+pictures of side by side and over-under. Each frame is drawn twice, so the graphics card does about twice the work (an
+RTX 5090 at 2560 x 1440: 60 frames a second without, about 51 with). Leave frame generation and HDR off with LeiaSR.
+The environment variables `INHALE_STEREO` (`sbs`, `ou` or `leia`), `INHALE_STEREO_DEPTH` and
+`INHALE_STEREO_CONVERGENCE` (in tenths, as the rows) set them over the menu; `INHALE_LEIASR_PATH` names the LeiaSR
+runtime's folder when it is not where the display's software puts it. The row's line says what LeiaSR is doing
+(running, the service not running, the runtime not found).
 
 **Local co-op.** Every controller plays as the first player unless **Controls, One controller per player** is on. With
 it on, each controller is a player of its own, in the order the controllers were connected, and the game's Play Co-op

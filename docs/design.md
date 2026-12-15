@@ -3689,3 +3689,71 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-14: stereoscopic 3D
+
+**What.** `gpu/vk/kirby_stereo.cpp`, `kirby_stereo_leia.cpp` and the menu module `gpu/vk/menu/kirby_stereo.cpp`: two
+camera views of every frame, side by side, over-under, or woven for a LeiaSR display. `kirby_stereo.h` says the calls'
+order.
+
+**The second eye is the frame replayed.** The left eye is the frame as the game submitted it. At its present
+(`vk_replay.cpp` `stereo_frame`) the frame's submits are replayed once more, as the bench replays a frame
+(`bench_replay`), with the game held (`replayed_hold`). Each submit is replayed from a copy of the state it started from
+(`stereo_note_start` in `run_submit`): replayed from the state the frame ended with, the second eye's picture came out
+moved half a picture to the side. The second replay skips the event signals and waits and the counter reports and resets:
+the game and the other queues had the first eye's. Every uniform buffer that holds the scene camera is copied into the
+stream with the second eye's camera in it (`vk_draw.cpp` `uniform_range`, `kirby_stereo::patch_ubo`).
+
+**Where the camera is.** Found by a probe of every bound uniform buffer for perspective matrices (not kept). The
+vertex stage's binding 5, 0x250 bytes, is the view block: rows of four floats, the view at +0 (its fourth row 0 0 0
+1), the projection at +0x40 (reversed depth: its rows 2 and 3 are 0 0 1e-5 0.1 and 0 0 -1 0; P00 1.2063 in play), their
+product at +0x80, the inverses of the view, the projection and the product at +0xc0, +0x100, +0x140, the camera's
+position at +0x1d0. Other blocks carry the same matrices: 0x70 (P, V), 0x90 (P at +0x20, V at +0x60), 0x120 (P, V,
+position, inverse P and V), the fragment stage's 0x150 of the lighting pass (inverse P and V, then the light's), and the
+compute passes' 0x14d4 and 0x1608. So the patch does not know the blocks: it takes the scene camera of the frame (the
+largest target's draw with a view block, `note_scene_draw`), makes each matrix the game keeps of it and the second eye's
+(`make_templates`) and replaces any 4-float rows of a buffer within 0.2% of one of them (`scan`). The position (3 words) is
+replaced only beside another match, a lone vector being too common. Upstream's temporal code assumes another layout
+(ubo 0 of 0x230 bytes or more): not this game's.
+
+**The second camera.** Moved e to the right, its frustum shifted by k in NDC (P02 less k): what is at the
+convergence distance C has no parallax, and the parallax at infinity is k, `3D depth` (2%: k = 0.04, half of it a
+side of the picture). e = k C / P00. Every pass that rebuilds a position from depth (the deferred lights, the shadow
+lookups, the fog, the compute light culling) reads the same inverse matrices, made from the moved camera, so lighting and
+shadows follow the second eye. The shadow maps' cameras are other matrices and are left alone: both eyes take the one sun
+shadow map, as the scene has one sun. The HUD's matrices are not the camera's: it stays at the screen's depth. The pause menu is drawn with a camera of the view block's shape too (an unturned view at 0 0 -2435, its near plane
+1): taken as the scene's (the largest target's), it put the whole menu at the parallax of infinity, far behind the screen,
+which players found hard on the eyes. A camera unturned and on the axis is a layout's and is not taken, and a scene camera
+of more than two frames before is not used (the scene not drawn: the menu over a still, blurred picture of it): the
+menu is the same picture in both eyes, at the screen's depth. Checked: gameplay's parallax unchanged before and after
+a pause, the paused eyes identical.
+
+**The game's history.** The game reads its last window texture (the one shown at the present before) as the next
+frame's history. A side by side picture written into it smeared into the next frames (half the picture moved, its
+other half in streaks). So the composition is taken out again after the present (`stereo_after_present`, the first eye's
+picture back), and the second eye's replay reads the second eye's picture of the frame before in that texture
+(`history_eye`), each eye with its own history.
+
+**The window texture.** The game draws a 2560 x 1440 picture at the corner of a 3840 x 2160 window texture and presents
+that rectangle (the present's crop): the eyes are laid out in the crop, not the texture. The window's origin is
+lower-left (`host->origin_lower_left`): the texture's row 0 is the picture's bottom, so over-under puts the left eye in
+the rows from the crop's middle.
+
+**LeiaSR.** The runtime is the display maker's (SpatialLabs: `C:\Program Files\Acer\SpatialLabs\Platform\bin`), with
+no SDK header on a player's PC: its C++ entry points are called by their decorated names, `this` first (MSVC x64), in the
+order the maker's own viewer (`SLViewerDX.exe`) calls them: `SRContext::create(5)`, a `PredictingDX11Weaver(context,
+device, device context, width, height, window)` (an 8-byte object), `setLatency(40000)`, `SRContext::initialize`; each
+frame the eyes into `getFrameBuffer`'s texture and `weave(width, height, x, y)` into the bound target. A D3D11 device is
+made on Vulkan's GPU (its LUID), and two textures are shared by NT handles (`VK_KHR_external_memory_win32`, asked for in
+`vk_main.cpp`): the eyes side by side, and the woven picture. The waits are on the CPU: the eyes' copy's recording
+(`recording_wait`), then the weave (a D3D11 event query); the woven picture goes into an image of Vulkan's own and the
+present shows it 1:1. The runtime throws C++ exceptions (the service or the display not there) that this build's C++
+cannot catch: a vectored handler catches SR's own types around its calls and the runtime is given up. The service is
+looked for first (`SRService.exe`).
+
+**Checked.** Headless on an RTX 5090 (Windows 11): side by side and over-under in the first stage, the parallax
+measured between the eyes (far +22 pixels of 1280, Kirby +18: the right eye's far things to the right). 51 frames a
+second with it against 60 without. LeiaSR on a PC with SpatialLabs and its service running: the runtime loads, the
+weaver is made (input 5120 x 1440), its picture is shown in the window. **Not checked:** the 3D on the display by a
+viewer (with no face before the camera the weaver shows one eye), other stages, cutscenes, the handheld profile, frame
+generation and HDR with 3D, other GPUs. The particles that the GPU simulates (compute) run twice a frame in 3D.
