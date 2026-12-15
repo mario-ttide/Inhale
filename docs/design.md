@@ -3689,3 +3689,26 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+### 2026-12-15: AVX-512
+
+**What a CPU with AVX-512 already gets.** The lifted game, the runtime and the renderer are compiled on the PC they run on
+with `-march=native` (`nx2/build.py` `CPU`; objects keyed by the CPU clang resolves it to, so a disk moved to another PC
+compiles again). On a Ryzen 9 9950X3D (znver5) clang already uses AVX-512 there unasked: the vector float checks of
+`a64_fpx.h` (`a64_vfpx_mul32` and the rest) compile to `vpcmpltd`/`vptestnmd` into mask registers with `korw` and
+`{1to4}` broadcasts, and plain loops are vectorized in `zmm`. Hand-written forms of those helpers would win little. The
+game's hot functions (the hot list's 301) are mostly scalar and 128-bit float (FMUL, FMADD, FMLA, FADD); of NEON's forms
+with no SSE or AVX2 match, two- to four-register TBL/TBX (one `vpermi2b`/`vpermb` on AVX-512VBMI) are 219 sites in the
+lifted code and 10 in hot functions: not worth a pass.
+
+**What it did not get, and now does.** The write marks' vector walk (`host/rx_backend.c`, `marks_set64`,
+`marks_vclear_256`) reads the marks with inline asm, which the compiler cannot widen. A build for AVX-512BW and VL takes
+an arm of its own: the 256-mark clear test in four 64-byte loads or-ed by one `vpternlogq`, and the 64-mark window in two
+32-byte loads with a `vptestmb` each (the marks' bits at once, no compare, movemask and inversion). One 64-byte window
+load was 3-4% slower than AVX2 where marks are dense: the window is read again from each page taken, and a 64-byte load
+from any page but every 64th crosses a cache line. A CPU without AVX-512 builds the AVX2 or SSE2 walk as before.
+Measured game-free (the walk cut from the source, a 2 GB range, best of 200, 9950X3D), AVX2 against AVX-512: no mark
+2.3 / 1.8 us, a mark every 4096 pages 3.7 / 3.2, every 64 40.6 / 40.9, every 8 283 / 271, every 2 1357 / 1278.
+`tests/test_collect_wide.py` builds and runs the AVX-512 walk where the CPU has it.
+
+**Tried and dropped.** The capture's non-temporal copy (`gpu/vk/vk_memory.cpp` `copy_nt`, opt-in) with one 64-byte
+streaming store a line: 27.1 GB/s as with AVX2's two (memory's limit, not the stores'), so not kept.

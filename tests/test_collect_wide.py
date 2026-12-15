@@ -16,8 +16,9 @@ A mark a producer publishes while a page is taken (the fixture's acquire exchang
 after its n-th call, as a lifted store or HOS_WRITTEN does from another thread) must be taken in this pass if its page lies
 after the page just taken and left set for the next pass if it lies before it, in the word walk and in the walk built here, for
 every page taken in turn: no mark is lost and none is taken twice.
-Each vector walk this CPU can have is built and run: on x86-64 SSE2's (built with -mno-avx2) and AVX2's (built with
--mavx2; run where the CPU has AVX2), on arm64 NEON's. On another CPU only the word walk is built, and it is checked
+Each vector walk this CPU can have is built and run: on x86-64 SSE2's (built with -mno-avx2), AVX2's (built with
+-mavx2; run where the CPU has AVX2) and AVX-512's (built with -mavx512bw -mavx512vl; run where the CPU has AVX-512BW and VL), on arm64
+NEON's. On another CPU only the word walk is built, and it is checked
 against the plain walk.
 
 python -I -B tests/test_collect_wide.py [--cc gcc] [--arch arm64|x86_64 ...] [--source host/rx_backend.c]
@@ -387,16 +388,17 @@ def builds(arches, darwin):
         elif cpu in ("x86_64", "amd64"):
             out.append((name + " SSE2", flags + ["-mno-avx2"], run, "SSE2"))
             out.append((name + " AVX2", flags + ["-mavx2"], run, "AVX2"))
+            out.append((name + " AVX-512", flags + ["-mavx512bw", "-mavx512vl"], run, "AVX-512"))   # (inhale)
         else:
             out.append((name, flags, run, None))
     return out
 
 
-def has_avx2(cc, tmp, flags, run):
-    c, exe = Path(tmp) / "avx2_probe.c", Path(tmp) / "avx2_probe"
-    c.write_text(AVX2_PROBE, encoding="utf-8")
+def has_avx2(cc, tmp, flags, run, feature="avx2"):
+    c, exe = Path(tmp) / ("%s_probe.c" % feature), Path(tmp) / ("%s_probe" % feature)
+    c.write_text(AVX2_PROBE.replace('"avx2"', '"%s"' % feature), encoding="utf-8")
     # (a compiler without the CPU builtins fails the test: the AVX2 walk would go unchecked)
-    subprocess.run([cc, *[f for f in flags if f != "-mavx2"], str(c), "-o", str(exe)], check=True)
+    subprocess.run([cc, *[f for f in flags if f not in ("-mavx2", "-mavx512bw", "-mavx512vl")], str(c), "-o", str(exe)], check=True)
     return subprocess.run(run + [str(exe)]).returncode == 0
 
 
@@ -421,6 +423,10 @@ def main():
                             *flags, str(c), "-o", str(exe)], check=True)
             if want == "AVX2" and not has_avx2(a.cc, tmp, flags, run):
                 print("%s: built; not run (this CPU has no AVX2)" % label)
+                continue
+            if want == "AVX-512" and not (has_avx2(a.cc, tmp, flags, run, "avx512bw") and
+                                          has_avx2(a.cc, tmp, flags, run, "avx512vl")):   # (inhale)
+                print("%s: built; not run (this CPU has no AVX-512BW)" % label)
                 continue
             for wide, vector in ((w, v) for v in VECTOR_VALUES for w in (None, "0")):
                 env = dict(os.environ)
