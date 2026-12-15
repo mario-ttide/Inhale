@@ -24,6 +24,9 @@ enum class AttributeType : u8 {
     SignedScaled,
     UnsignedScaled,
     Disabled,
+    // (inhale) A float colour output stored clamped to 0..1 (NaN as 0), as a fixed-point target stores it: a draw made for
+    // an 8-bit target and drawn into a float one (gpu/vk/kirby_native.h fixed_point_outputs, native HDR)
+    FloatClamped,
 };
 
 enum class InputTopology {

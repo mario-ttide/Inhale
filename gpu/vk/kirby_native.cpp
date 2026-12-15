@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "kirby_stereo.h"
+#include "shader_recompiler/runtime_info.h"   // (Shader::AttributeType: fixed_point_outputs)
 #include "menu/output.h"
 #include "vk_builtin_spv.h"
 #include "vk_menu.h"
@@ -308,6 +309,11 @@ uint64_t generation() { return gen.load(std::memory_order_relaxed); }
 bool present_linear() { return linear_now.load(std::memory_order_relaxed); }
 
 bool hdr_active() { return wanted() && dev.hdr && opts.hdr == 2; }
+
+void fixed_point_outputs(VkFormat format, uint32_t blend_en, uint8_t types[8]) {
+    if (format == kLinear && (blend_en & 1) && types[0] == (uint8_t)Shader::AttributeType::Float)
+        types[0] = (uint8_t)Shader::AttributeType::FloatClamped;
+}
 
 void note_present(VkCommandBuffer cmd, Texture* tex, const int crop[4]) {
     std::lock_guard lk(mu);

@@ -3861,6 +3861,29 @@ both ways while this game runs (a 1 set as it is goes to 2), and `menu_option_se
 starts a saved Expanded as Native (the file has 2 at the next save). The other game keeps all three. The help
 (`kHdrHelpKirby`) and its translations lost the Expanded sentence. `tests/test_kirby_hdr.py`.
 
+**The stage banner's box** (the same day, on the player's HDR display). With Native, the world map's stage banner
+("Through the Tunnel") had a pale box over its whole rectangle: the picture under it about 1.5 times as bright on the
+screen, every channel alike, so multiplied, not added. A dump armed by `RX_VK_DUMP_FILE` while the player held the banner
+on screen could not tell the draws apart (the HUD is one pass, and the dump reads the game's RGBA8 texture, not the
+image); a log of each draw into the redirected passes (temporary, not kept) did: every HUD draw renders as sRGB and
+blends SRC_ALPHA, ONE_MINUS_SRC_ALPHA or SRC_ALPHA, ONE, but for one, `0444134ef1171d2d`, ZERO, SRC_COLOR: the picture
+times the colour it writes. It writes more than 1 over the banner's rectangle. A fixed-point target clamps what a
+fragment program writes to 0..1 before blending, so on the console (and with HDR off) the quad multiplies by 1; the
+RGBA16F image does not clamp, and multiplied the light under the banner by about 2.4 (1.5 on the screen).
+
+Now a blended draw into the RGBA16F image writes its colour clamped, as the RGBA8 texture stores it:
+`kirby_native::fixed_point_outputs`, after `color_types_of` in `vk_draw.cpp`, gives its target a new colour output type,
+`Shader::AttributeType::FloatClamped` (after `Disabled`: the others keep their values), whose stores
+(`EmitSetFragColor`) are `NMin(NMax(v, 0), 1)`, NaN as 0. The type is in the program's key, so those programs are
+translated again for the image. Copy, which draws the scene's light above 1, does not blend and keeps `Float`. The
+translator changed, so its stamp did: the program cache is translated again at the first start. `vk_predict.cpp`
+`types_fit` takes the type as a float. **Checked:** on the player's HDR display at 7680 x 2160, the box gone (the
+player's eyes). `tests/test_kirby_hdr_hud_clamp.py` cuts `fixed_point_outputs` and `EmitSetFragColor` and runs them
+(the emitter against a stand-in whose SPIR-V ops compute numbers): 2.4 stored as 1, -1 and NaN as 0, with the NaN guard
+on and off, Copy and HDR off left alone; with the clamp's line or the type's choice taken out it fails.
+`tests/test_predict_types.py` knows the type. **Not checked:** an opaque HUD draw writing above 1 into the image (none
+seen; it would still show brighter than on the console), AMD and Intel.
+
 ### 2026-12-15: the render targets' pool at 8K
 
 **3D and the recorder.** `kirby_stereo.cpp` and `kirby_stereo_leia.cpp` record their copies, blits and barriers into the
