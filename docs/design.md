@@ -3689,3 +3689,20 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-15: a menu row stepped twice after a stalled frame
+
+A report with a controller: one press of Right on the HDR row stepped it two values on (Native -> Off -> Expanded),
+for the changes that stall the game for a moment, never for the others. The player's log had each such step as two
+values a few lines apart, a swapchain made between them.
+
+**Why.** The Insert menu's held-arrow repeat (`gpu/vk/vk_menu.cpp`, after 0.35 s held) reads the D-pad from the game's
+last read of the pads (`host/nn_hid.c` `pad_raw_now`), not the pad now. A change of HDR remakes the swapchain (and with
+a native picture its image too), a frame of half a second and more: the first tick after it still saw the D-pad down,
+counted the stall as time held, and repeated the press. Scripted key presses (`RX_VK_MENU_SCRIPT`, windowed on an HDR
+display) stepped once each before the fix as well: they are presses, not held pads.
+
+**The fix.** A gap of more than 150 ms between the menu's ticks starts a held arrow's delay again: a stall is not time
+held. `tests/test_menu_repeat_stall.py` (a tap before a stall: no repeat; a hold: the first repeat at 0.35 s, then 12 a
+second; a hold through a stall: 0.35 s after it). `tests/test_menu_text_field.py`'s held D-pad now ticks at 60 Hz rather
+than jumping the clock 350 ms at once (a jump is a stall now). **Checked** by the player with a controller in the game.
