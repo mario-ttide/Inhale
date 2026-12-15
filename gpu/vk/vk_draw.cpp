@@ -9217,6 +9217,7 @@ void draw(VkCommandBuffer cmd, NvnState& s, const DrawArgs& d) {
     }
     uint8_t types[8];
     color_types_of(at, types);
+    if (at.native_scale > 0.0f) kirby_native::fixed_point_outputs(at.color_format[0], s.color.blend_en, types);   // (inhale)
     const Program* cp;
     ProgramUse use(s.prog, s.has_prog, false);   // (the program's first draw, for the census: vk_programs.h)
     {

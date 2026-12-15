@@ -1773,7 +1773,9 @@ void translate_into(Program& p, const NvnState& s, const Code* vsc, const Code* 
                 if (Shader::Backend::SPIRV::frag_nan_guard) {   // (RX_VK_NAN_GUARD=0: off, vk_coopmat.cpp coopmat_init)
                     uint32_t float_targets = 0;
                     for (int i = 0; i < 8; i++)
-                        if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
+                        if (frt.color_output_types[i] == Shader::AttributeType::Float ||
+                            frt.color_output_types[i] == Shader::AttributeType::FloatClamped)   // (inhale)
+                            float_targets |= 1u << i;
                     Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
                 }
                 const std::vector<uint32_t> fspirv = Shader::Backend::SPIRV::EmitSPIRV(profile_graphics(VK_SHADER_STAGE_FRAGMENT_BIT), frt, fs->program, bindings);

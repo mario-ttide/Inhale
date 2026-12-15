@@ -77,6 +77,13 @@ void writing_image(bool on);
 /// (a draw that samples tex, outside a pass) the image's picture into the game's texture when it is newer
 bool before_sample(VkCommandBuffer cmd, const Texture* tex);
 
+/// (a draw into a redirected pass, after color_types_of) A blended draw into the RGBA16F image (native HDR) gets its colour
+/// output clamped to 0..1, as the game's RGBA8 window texture stores it: a fixed-point target clamps what a fragment program
+/// writes before blending, a float one does not. The world map's stage banner multiplies the picture under it by its colour
+/// (blend ZERO, SRC_COLOR) and writes more than 1 there: nothing on the console, the picture under it 2.4 times as bright
+/// here (docs/design.md, "The stage banner's box"). Copy, which draws the scene's light above 1, does not blend
+void fixed_point_outputs(VkFormat format, uint32_t blend_en, uint8_t types[8]);
+
 /// Native HDR runs now (the HDR row's Native on an HDR10 swapchain, this game)
 bool hdr_active();
 /// (draw: ScreenFilter's draw, outside a pass) its target, the scene, copied aside as it is before the tone map
