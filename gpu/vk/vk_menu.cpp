@@ -5233,9 +5233,16 @@ void menu_tick() {
         static int64_t held_since[5], next_repeat[5];
         const int pads[5] = {0, HOS_PAD_UP, HOS_PAD_DOWN, HOS_PAD_LEFT, HOS_PAD_RIGHT};
         const int64_t t = prof_now();
+        // (inhale) a gap between ticks (a frame stalled: the HDR row remaking the swapchain and the picture's image) is not
+        // time held: the pads' state is the game's last read of them (nn_hid.c pad_raw_now), still the D-pad's press after
+        // the stall, and the first tick after it repeated the press, a second step (HDR from Native to Expanded, not Off)
+        static int64_t last_tick = 0;
+        const bool stalled = last_tick && t - last_tick > 150000000LL;
+        last_tick = t;
         for (int i = 1; i <= 4; i++) {
             const bool down = held[i] || (open_now.load() && listening != 1 && (raw >> pads[i] & 1));
             if (!down) { held_since[i] = 0; continue; }
+            if (stalled && held_since[i]) { held_since[i] = t, next_repeat[i] = t + 350000000LL; continue; }   // (inhale)
             if (!held_since[i]) { held_since[i] = t, next_repeat[i] = t + 350000000LL; continue; }
             if (t >= next_repeat[i] && open_now.load() && listening == 0) {
                 press[i] = true;
