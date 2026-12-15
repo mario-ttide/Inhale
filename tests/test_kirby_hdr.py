@@ -12,9 +12,10 @@ This checks, with no game and no GPU:
 - what the HDR pass makes of mid grey (sRGB 0.5) through that view: hdr_encode.comp's sRGB decode, once, about 0.214 of
   the paper white;
 - the rows (is_oot_row, env_override, saved_value, oot_rows_hold and menu_option_set's HOS_OPT_OOT_GAME branch, cut out by
-  their text): with this game the HDR row stops at Expanded, a saved Native is held at Expanded for the run (the file keeps
-  its value), the tone mapper is held at Vanilla, and the HDR and HDR contrast rows take help that does not speak of
-  Native; with the other game all of it is as it was.
+  their text, and set_row's line for the HDR row): with this game the HDR row offers Off and Native (the scene before its
+  tone curve, in HDR: gpu/vk/kirby_native.h), the arrows stepping over Expanded both ways and a saved Expanded starting
+  as Native, a saved Native stays Native, the tone mapper is held at Vanilla, and the HDR and HDR contrast rows take this game's
+  help, the HDR row's saying what Native is; with the other game all of it is as it was.
 
     python -I -B tests/test_kirby_hdr.py --cxx clang++
 """
@@ -110,6 +111,13 @@ bool is_laptop_row(const Row&) { return false; }
 std::atomic<int> oot_game{-1};
 /* ACTUAL */
 void option_set(int id, int value) { /* BRANCH */ }
+/* set_row's line for the HDR row: v as the arrows (dir) or a direct set (dir 0) ask it, after it */
+int hdr_step(int v, int dir) {
+    Row& r = rows[0];
+    (void)dir;
+    /* SET_ROW_HDR */
+    return v;
+}
 #define CHECK(name, cond) do { if (!(cond)) { std::printf("FAIL: %s (line %d)\n", name, __LINE__); return 1; } } while (0)
 const char* const kHdrHelp = "with Native";
 const char* const kContrastHelp = "with Native too";
@@ -128,23 +136,43 @@ int run(int game) {
         CHECK("the other game: the tone mapper is its row", is_oot_row(rows[2]) && !is_oot_row(rows[0]));
         return 0;
     }
-    CHECK("this game: the HDR row stops at Expanded", rows[0].lo == 0 && rows[0].hi == 1);
-    CHECK("this game: a saved Native runs as Expanded", opts.hdr == 1);
+    // (inhale: Native is this game's scene before its tone curve, in HDR: gpu/vk/kirby_native.h)
+    CHECK("this game: the HDR row goes to Native", rows[0].lo == 0 && rows[0].hi == 2);
+    CHECK("this game: a saved Native runs as Native", opts.hdr == 2);
     CHECK("this game: the file keeps Native", saved_value(&opts.hdr) == 2);
     CHECK("this game: the tone mapper is hidden", is_oot_row(rows[2]) && !is_oot_row(rows[0]) && !is_oot_row(rows[1]));
     CHECK("this game: the tone mapper is held at Vanilla, the file keeps its own", opts.hdr_tonemap == 0 && saved_value(&opts.hdr_tonemap) == 1);
     CHECK("this game: the HDR row's help", rows[0].help == kHdrHelpKirby);
     CHECK("this game: the HDR contrast row's help", rows[1].help == kHdrContrastHelpKirby);
-    CHECK("this game: no Native in the help", !strstr(kHdrHelpKirby, "Native") && !strstr(kHdrContrastHelpKirby, "Native"));
+    CHECK("this game: the HDR row's help says what Native is", strstr(kHdrHelpKirby, " Native: ") != nullptr);
     opts.hdr = 0;   // (Off chosen in the menu: the player's from now on)
     CHECK("this game: Off chosen is saved as Off", saved_value(&opts.hdr) == 0);
+    opts.hdr = 2;
+    oot_rows_hold();   // (again, at the replay's next window: Native stays the player's)
+    CHECK("this game: Native chosen stays Native", opts.hdr == 2 && saved_value(&opts.hdr) == 2);
+    CHECK("this game: the help names no Expanded", strstr(kHdrHelpKirby, "Expanded") == nullptr);
+    // (no Expanded with this game: the arrows step Off <-> Native, both ways and past the ends; a 1 set as it is: Native)
+    const int steps[][3] = {{0, 1, 2}, {2, -1, 0}, {0, -1, 2}, {2, 1, 0}};   // (the value, the arrow, the value after)
+    for (const auto& st : steps) {
+        int v = hdr_step(st[0] + st[1], st[1]);
+        v = v > rows[0].hi ? rows[0].lo : v < rows[0].lo ? rows[0].hi : v;   // (set_row's wrap at the ends)
+        CHECK("this game: the arrows step Off <-> Native", v == st[2]);
+    }
+    CHECK("this game: Expanded set as it is runs as Native", hdr_step(1, 0) == 2);
+    return 0;
+}
+int run_saved_expanded(int game) {   // (a file from before, with Expanded: Native with this game, kept with the other)
+    opts = Options{};
+    env_override_count = 0;
+    rows = {Row{TAB_GRAPHICS, "HDR", &opts.hdr, 0, 2, 1, nullptr, kHdrHelp}};
     opts.hdr = 1;
-    oot_rows_hold();   // (again, at the replay's next window: Expanded stays the player's)
-    CHECK("this game: Expanded chosen stays Expanded", opts.hdr == 1 && saved_value(&opts.hdr) == 1);
+    option_set(HOS_OPT_OOT_GAME, game);
+    if (game) CHECK("the other game: a saved Expanded stays Expanded", opts.hdr == 1 && hdr_step(1, 0) == 1);
+    else CHECK("this game: a saved Expanded runs as Native", opts.hdr == 2);
     return 0;
 }
 int main() {
-    if (run(1) || run(0)) return 1;
+    if (run(1) || run(0) || run_saved_expanded(1) || run_saved_expanded(0)) return 1;
     std::printf("ok\n");
     return 0;
 }
@@ -210,10 +238,12 @@ def check_rows(cxx, tmp):
     arrays = {"pad_speaker": 12}
     options = "struct Options {\n%s\n};" % "\n".join(
         "    int %s%s{};" % (f, "[%d]" % arrays[f] if f in arrays else "") for f in fields)
-    source = ROWS.replace("/* OPTIONS */", options).replace("/* ACTUAL */", actual).replace("/* BRANCH */", branch)
+    step = between(menu, "    if (r.value == &opts.hdr && !oot_rows() && v == 1)", "\n")
+    source = ROWS.replace("/* OPTIONS */", options).replace("/* ACTUAL */", actual).replace("/* BRANCH */", branch) \
+        .replace("/* SET_ROW_HDR */", step)
     compile_run(cxx, source, tmp, "rows")
-    print("PASS: the HDR rows: Off and Expanded with this game (a saved Native held at Expanded, the tone mapper hidden, "
-          "help without Native), all three with the other")
+    print("PASS: the HDR rows: Off and Native with this game (the arrows skip Expanded, a saved Expanded runs as Native, "
+          "a saved Native kept, the tone mapper hidden, the help saying what Native is), all three with the other")
 
 
 def main():

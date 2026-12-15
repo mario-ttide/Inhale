@@ -1,0 +1,73 @@
+#version 450
+// (inhale) Native HDR for this game (gpu/vk/kirby_native.h, docs/design.md "native HDR"): the scene as ScreenFilter left it
+// (tone-mapped and graded, 0 to 1: S) given back its highlights from the scene as it was before ScreenFilter (linear, the
+// lighting and bloom: H), in place, just before Copy draws it into the output-sized RGBA16F window texture. 1.0 is the
+// paper white there; the HUD drawn after it keeps 0 to 1.
+//  mode 0: statistics. How S's light relates to H's where the tone map is near its straight part (S's luminance 0.05 to 0.6):
+//          the mean of log2(S / H) over a 64 x 36 grid, summed into stats (fixed point, 1/256).
+//  mode 1: one invocation: that mean, smoothed over the frames, kept in stats[2] as a float's bits (log2 of the exposure k
+//          that puts H on S's scale), stats[3] the frames seen; the sums cleared.
+//  mode 2: each pixel. Below S's shoulder the picture is S, as the game graded it. Towards its white the light follows H * k
+//          instead, rolled off smoothly (C1, an exponential shoulder from 0.75) onto the peak (relative to the paper white),
+//          never darker than S; the hue is S's, moved half way to H's where S is clipped towards white.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D before;   // H, the scene's size
+layout(binding = 1, r11f_g11f_b10f) uniform image2D scene;   // S in, the result out
+layout(binding = 2, r32i) uniform coherent iimage2D stats;   // 4 x 1
+layout(push_constant) uniform P {
+    ivec2 size;   // the scene's
+    int mode;
+    float peak;   // the peak over the paper white (> 1)
+    float rate;   // the smoothing's weight of this frame
+    float knee;   // where the shoulder starts, relative to the paper white
+    float pad0, pad1;
+} pc;
+const vec3 Y709 = vec3(0.2126, 0.7152, 0.0722);
+float rolloff(float x, float a, float p) {
+    if (x <= a) return x;
+    const float r = max(p - a, 1e-3);
+    return a + r * (1.0 - exp(-(x - a) / r));
+}
+void main() {
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (pc.mode == 0) {
+        if (at.x >= 64 || at.y >= 36) return;
+        const ivec2 p = ivec2((vec2(at) + 0.5) / vec2(64.0, 36.0) * vec2(pc.size));
+        const float ys = dot(max(imageLoad(scene, p).rgb, 0.0), Y709);
+        const float yh = dot(max(texelFetch(before, p, 0).rgb, 0.0), Y709);
+        if (ys < 0.05 || ys > 0.6 || yh < 1e-5) return;
+        imageAtomicAdd(stats, ivec2(0, 0), int(round(clamp(log2(ys / yh), -24.0, 24.0) * 256.0)));
+        imageAtomicAdd(stats, ivec2(1, 0), 1);
+        return;
+    }
+    if (pc.mode == 1) {
+        if (at.x != 0 || at.y != 0) return;
+        const int sum = imageLoad(stats, ivec2(0, 0)).x, n = imageLoad(stats, ivec2(1, 0)).x;
+        const int frames = imageLoad(stats, ivec2(3, 0)).x;
+        float lk = intBitsToFloat(imageLoad(stats, ivec2(2, 0)).x);
+        if (n >= 32) {
+            const float now = float(sum) / 256.0 / float(n);
+            lk = frames > 0 ? mix(lk, now, pc.rate) : now;
+            imageStore(stats, ivec2(3, 0), ivec4(min(frames + 1, 1 << 20)));
+        } else if (frames == 0) {
+            lk = 0.0;
+        }
+        imageStore(stats, ivec2(2, 0), ivec4(floatBitsToInt(lk)));
+        imageStore(stats, ivec2(0, 0), ivec4(0));
+        imageStore(stats, ivec2(1, 0), ivec4(0));
+        return;
+    }
+    if (at.x >= pc.size.x || at.y >= pc.size.y) return;
+    const float k = exp2(intBitsToFloat(imageLoad(stats, ivec2(2, 0)).x));
+    const vec3 s = max(imageLoad(scene, at).rgb, 0.0);
+    const vec3 h = max(texelFetch(before, at, 0).rgb, 0.0) * k;
+    const float ys = dot(s, Y709), yh = dot(h, Y709);
+    const float w = smoothstep(0.35, 0.85, ys);
+    if (w <= 0.0 || ys < 1e-6) return;   // (below the shoulder: S as it is)
+    const float yt = rolloff(yh, min(pc.knee, 0.5 * pc.peak), pc.peak);
+    const float yo = min(max(ys, mix(ys, yt, w)), max(pc.peak, ys));
+    vec3 o = s * (yo / ys);
+    const float clipped = w * smoothstep(0.8, 1.0, max(max(s.r, s.g), s.b));
+    if (yh > 1e-6) o = mix(o, h * (yo / yh), 0.5 * clipped);
+    imageStore(scene, at, vec4(max(o, 0.0), 1.0));
+}

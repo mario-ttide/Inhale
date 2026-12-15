@@ -73,6 +73,7 @@ bool types_fit(const Locations& l, uint32_t locs, const uint8_t types[], int cou
         if (!(locs >> i & 1)) continue;
         const bool is_int = l.ints >> i & 1, is_signed = l.sign >> i & 1;
         switch ((Shader::AttributeType)types[i]) {
+        case Shader::AttributeType::FloatClamped:   // (inhale: a float output)
         case Shader::AttributeType::Float: if (is_int) return false; break;
         case Shader::AttributeType::SignedInt:
         case Shader::AttributeType::SignedScaled: if (!is_int || !is_signed) return false; break;

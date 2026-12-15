@@ -2477,7 +2477,7 @@ static int game_main(int argc, char **argv) {
                native at the 4K output) with the shape kept: host/hos_wide_size.h, which the Insert menu's Output and Render
                resolution rows share) */
             unsigned ow, oh;
-            hos_wide_size(output_h, r, hos_wide_max_px(), &ow, &oh);
+            hos_wide_size(output_h, r, hos_wide_max_px_for(output_w, output_h), &ow, &oh);   /* (inhale) an own shape: its pixels */
             const unsigned sh = oh * 3 / 4, sw = (unsigned)(ow * 0.75 / 8 + 0.5) * 8;   /* (the scene, 3/4 of the picture as shipped) */
             hos_wide_out = (uint64_t)oh << 32 | ow;
             hos_wide_scene = (uint64_t)sh << 32 | sw;
@@ -2495,6 +2495,7 @@ static int game_main(int argc, char **argv) {
             hos_log("boot: widescreen: a %.4f screen is 16:9: the game's own picture", (double)want);
         }
     }
+    { int kirby_wide_ok(void); uint64_t kirby_memory_more(void); if (kirby_wide_ok()) hos_total_memory += kirby_memory_more(); }   /* (inhale) host/kirby_res.c: the heap it grows, a spare by the RAM */
     hos_log("boot: image %zu MB at %#llx, %llu MB of memory for the game", n >> 20, IMAGE_BASE,
             (unsigned long long)(hos_total_memory >> 20));
 #ifndef A64_MEM_ZERO

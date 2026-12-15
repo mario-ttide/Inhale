@@ -87,7 +87,7 @@ std::vector<display_modes::Size> screen_modes() {
 constexpr Out kOutputs[] = {{2048, 1152}, {2560, 1440}, {3840, 2160}, {1920, 1080}, {5120, 1440}, {5120, 2880}};
 Out outputs_screen{0, 0};   // (the window's screen's size the choices were read for: outputs_follow_screen)
 /// A screen's own size among the modes, and its shape at the most pixels a picture of another shape takes when the size itself
-/// is past what the game accepts: a 7680x2160 32:9 screen gets 6256x1760, so its shape is still offered
+/// is past what the game accepts: a 10240x2880 32:9 screen gets 6256x1760, so its shape is still offered
 void add_screen_size(std::vector<dm::Size>& modes, uint32_t sw, uint32_t sh) {
     modes.push_back({sw, sh});
     unsigned w = 0, h = 0;
@@ -309,7 +309,7 @@ Out picture_for(int v, bool* native) {
         const double game = 16.0 / 9.0;
         if (want > game * 1.01 || (want > 1.0 && want < game * 0.99)) {
             unsigned w = 0, h = 0;
-            hos_wide_size(o.h, hos_wide_clamp(want), hos_wide_max_px(), &w, &h);
+            hos_wide_size(o.h, hos_wide_clamp(want), hos_wide_max_px_for(o.w, o.h), &w, &h);   // (inhale) as hos_main.c
             o = Out{w, h};
         }
     }

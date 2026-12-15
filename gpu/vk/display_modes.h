@@ -3,7 +3,7 @@
 
    The screen's modes (Windows' display settings, or HOS_DISPLAY_MODES=1920x1080,2560x1080,... for a run) become the sizes
    offered: each side rounded down to a multiple of 8, as host/nn_applet.c takes an output size, only those it accepts
-   (hos_output_size_valid: 640 x 360 up to 5120 x 2880's pixels, 5:4 to 48:9), each once, by width then height. Their shapes
+   (hos_output_size_valid: 640 x 360 up to 5120 x 2880's pixels or 7680 x 4320, 5:4 to 48:9), each once, by width then height. Their shapes
    are named as screens are sold (16:9, 21:9, 16:10, 4:3...) so the Aspect ratio row groups them. */
 #pragma once
 
@@ -40,13 +40,13 @@ inline std::vector<Size> offered(const std::vector<Size>& modes) {
 /// Each side a multiple of 8 (1366x768, 1600x900 and 1680x1050 are not: a screen that has them lists them, rounded)
 inline const std::vector<Size>& common_sizes() {
     static const std::vector<Size> v = {
-        {1280, 720},  {1920, 1080}, {2560, 1440}, {3200, 1800}, {3840, 2160}, {5120, 2880},   // 16:9
+        {1280, 720},  {1920, 1080}, {2560, 1440}, {3200, 1800}, {3840, 2160}, {5120, 2880}, {6144, 3456}, {7680, 4320},   // 16:9 (inhale: 6K, 8K)
         {1280, 800},  {1920, 1200}, {2560, 1600}, {2880, 1800}, {3840, 2400},                 // 16:10
         {1024, 768},  {1280, 960},  {1440, 1080}, {1600, 1200}, {1920, 1440}, {2048, 1536}, {2880, 2160},   // 4:3
         {1280, 1024},                                                                          // 5:4
         {1920, 1280}, {2160, 1440}, {3000, 2000},                                              // 3:2
         {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 2160},                                // 21:9
-        {3840, 1080}, {5120, 1440}};                                                           // 32:9
+        {3840, 1080}, {5120, 1440}, {7680, 2160}};                                             // 32:9
     return v;
 }
 /// sizes (offered's) and the common sizes of the shapes they have: a screen's 16:9 gets 1440p and 4K though it lists

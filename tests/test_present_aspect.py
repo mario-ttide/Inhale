@@ -53,6 +53,7 @@ bool colour_vision_sdr(int, VkImageView, uint32_t, uint32_t, const int*, VkImage
     return false;
 }
 std::atomic<bool> present_native_pq{false};
+namespace kirby_native { bool present_linear() { return false; } }   // (inhale: native HDR off here)
 struct { int hdr_contrast = 100; } opts;
 struct Host { float (*aspect_ratio)(); };
 Host* host;

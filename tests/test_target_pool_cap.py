@@ -1,7 +1,7 @@
-"""The render target pool's default bound (gpu/vk/target_pool.h): a twelfth of the driver's allowance, from 256 to 768 MB.
+"""The render target pool's default bound (gpu/vk/target_pool.h): a twelfth of the driver's allowance, from 256 to 3072 MB.
 
 Compiles the header with a small fixture and checks the bound at the allowances it is meant for: unknown (0) and small cards stay
-at the old 256 MB, an 8 GB card's allowance gets about a twelfth, a 12 GB card's and anything larger 768 MB.
+at the old 256 MB, an 8 GB card's allowance gets about a twelfth, as do 12 to 32 GB cards (inhale: up to 3072 MB, not 768).
 
 python tests/test_target_pool_cap.py [--cxx clang++]
 """
@@ -28,10 +28,12 @@ int main() {
     expect(2048, 256);    // (a 4 GB laptop card's allowance and less: the old bound)
     expect(3300, 275);
     expect(7000, 583);    // (an 8 GB card)
-    expect(9500, 768);    // (a 12 GB card with other programs open)
-    expect(11229, 768);
-    expect(23000, 768);   // (a 24 GB card: no more than 768)
-    if (!fails) std::puts("PASS: the render target pool's default bound is a twelfth of the allowance, 256 to 768 MB");
+    expect(9500, 791);    // (a 12 GB card with other programs open)
+    expect(11229, 935);
+    expect(23000, 1916);  // (a 24 GB card)
+    expect(31419, 2618);  // (a 32 GB card)
+    expect(48000, 3072);  // (no more than 3072)
+    if (!fails) std::puts("PASS: the render target pool's default bound is a twelfth of the allowance, 256 to 3072 MB");
     return fails ? 1 : 0;
 }
 '''

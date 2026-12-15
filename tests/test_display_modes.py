@@ -41,11 +41,11 @@ int main() {
     assert(modes.size() == 21);   // ("junk" skipped)
     const std::vector<Size> v = offered(modes);
     // (each side down to 8: 1366x768 1360x768, 1600x900 1600x896; the portrait one narrower than 5:4, 320x240 too small,
-    // 7680x4320 more than 5120x2880's pixels; each once, by width then height)
+    // 7680x4320 (8K) taken, as the window is drawn at the output's size; each once, by width then height)
     const std::string got = sizes(v);
     std::printf("offered: %s\n", got.c_str());
     assert(got == "640x480 720x576 800x600 1024x768 1280x720 1280x1024 1360x768 1600x896 1680x1048 1920x1080 1920x1200 "
-                  "2560x1080 2560x1440 3440x1440 3840x1600 5120x1440");
+                  "2560x1080 2560x1440 3440x1440 3840x1600 5120x1440 7680x4320");
     // (the shapes as screens are sold; a little off after the rounding is still the shape)
     const struct { unsigned w, h; const char* name; } named[] = {
         {1920, 1080, "16:9"}, {1360, 768, "16:9"}, {1600, 896, "16:9"}, {2048, 1152, "16:9"}, {5120, 2880, "16:9"},
@@ -81,13 +81,20 @@ int main() {
     const std::string common = sizes(with_common(offered(parse_list("1024x768,1280x720,1920x1080"))));
     std::printf("common: %s\n", common.c_str());
     assert(common == "1024x768 1280x720 1280x960 1440x1080 1600x1200 1920x1080 1920x1440 2048x1536 2560x1440 2880x2160 "
-                     "3200x1800 3840x2160 5120x2880");
+                     "3200x1800 3840x2160 5120x2880 6144x3456 7680x4320");
     for (Size c : common_sizes()) {   // (every common size one the game takes, and of a shape the row names)
         assert(hos_output_size_valid(c.w, c.h) && c.w % 8 == 0 && c.h % 8 == 0);
         assert(ratio_name(c).find('.') == std::string::npos);
     }
     const std::string wide = sizes(with_common(offered(parse_list("3440x1440"))));   // (an ultrawide: 21:9's)
     assert(wide == "2560x1080 3440x1440 3840x1600 5120x2160");
+    // (a 32:9 screen: 32:9's, up to 7680x2160, which has more than 5120x2880's pixels but is within 8K's 7680 x 4320; past
+    // that, not)
+    const std::string super = sizes(with_common(offered(parse_list("5120x1440"))));
+    assert(super == "3840x1080 5120x1440 7680x2160");
+    assert(sizes(offered(parse_list("7680x2160,7680x4320,7680x4328,7688x2160"))) == "7680x2160 7680x4320");
+    // (a 16:9 screen gets 6K and 8K among its common sizes: the inhale fork renders the window at the output's size)
+    assert(sizes(with_common(offered(parse_list("3840x2160")))) == "1280x720 1920x1080 2560x1440 3200x1800 3840x2160 5120x2880 6144x3456 7680x4320");
     // (no modes known: nothing offered, no shapes)
     assert(offered({}).empty() && shapes({}).empty() && parse_list(nullptr).empty() && parse_list("").empty());
     // (the host and the menu: a size more than 1 % off 16:9 keeps its own shape, a 16:9 one does not)
@@ -96,14 +103,21 @@ int main() {
     assert(hos_output_own_shape(2560, 1080) && hos_output_own_shape(1920, 1200) && hos_output_own_shape(1024, 768));
     assert(hos_output_own_shape(5120, 1440) && hos_output_own_shape(5760, 1080));
     // (the picture of a size of its own shape is that size: hos_main.c's hos_wide_size at the output's height and ratio)
-    for (Size x : v) {
+    // (7680x2160 too, over hos_wide_max_px: an output of its own shape takes its own pixels, hos_wide_max_px_for)
+    std::vector<Size> own = v;
+    own.push_back({7680, 2160});
+    for (Size x : own) {
         if (!hos_output_own_shape(x.w, x.h)) continue;
         unsigned w = 0, h = 0;
-        hos_wide_size(x.h, hos_wide_clamp((double)x.w / x.h), hos_wide_max_px(), &w, &h);
-        if ((uint64_t)x.w * x.h <= 5120ull * 2160) {
-            if (w != x.w || h != x.h) std::fprintf(stderr, "%ux%u: picture %ux%u\n", x.w, x.h, w, h);
-            assert(w == x.w && h == x.h);
-        }
+        hos_wide_size(x.h, hos_wide_clamp((double)x.w / x.h), hos_wide_max_px_for(x.w, x.h), &w, &h);
+        if (w != x.w || h != x.h) std::fprintf(stderr, "%ux%u: picture %ux%u\n", x.w, x.h, w, h);
+        assert(w == x.w && h == x.h);
+    }
+    // (a 16:9 output widened to a 32:9 screen keeps the cap: 3840x2160 gives 6256x1760, as before)
+    {
+        unsigned w = 0, h = 0;
+        hos_wide_size(2160, hos_wide_clamp(32.0 / 9), hos_wide_max_px_for(3840, 2160), &w, &h);
+        assert(w == 6256 && h == 1760);
     }
     std::puts("PASS: the screen's sizes, their shapes, a shape's size, and a size's own shape");
 }
