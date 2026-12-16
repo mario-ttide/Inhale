@@ -95,6 +95,7 @@
 #include "translate_wait.h"
 #include "precompile_save.h"   // (the pipeline cache written before the title after a long precompile)
 #include "bounded_wait.h"   // (the load-at-create start's wait for its builds, bounded by their progress)
+#include "noted_loaded.h"   // (inhale: the noted programs the preparation left in memory)
 #include "start_steps.h"    // (a first start's warm and load at create on the bar as one count)
 #include "quick_pipe.h"
 
@@ -11637,6 +11638,20 @@ void precompile_at_create(void (*progress)(size_t done, size_t total)) {
         pass->kept.push_back(&p);
         if (p.fallback) pass->fallbacks.push_back(&p);
     }, false, true);
+    {   // (inhale) and the graphics programs a note names that are in memory already, the preparation's in the start that
+        // prepared the shaders: no record of theirs is left in the list, so their create calls queued nothing and every pipeline
+        // of theirs was made at its first draw (noted_loaded.h)
+        std::unordered_set<uint64_t> given, noted_keys;
+        for (const Program* p : pass->kept) given.insert(p->key);
+        for (const NoteRef& r : refs) noted_keys.insert(r.prog);
+        std::lock_guard lk(shader_mu);
+        const size_t n = noted_loaded::each(programs, given, noted_keys, [&](Program& p) {
+            ensure_layout(p);
+            pass->kept.push_back(&p);
+        });
+        if (n) logf("vk: precompile: load at create: %zu noted programs in memory already (this start's preparation) have their "
+                    "noted pipelines built before the title", n);
+    }
     if (!pass->kept.empty()) {
         std::unordered_set<uint64_t> graphics;
         for (const Program* p : pass->kept)
