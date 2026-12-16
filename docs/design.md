@@ -3689,3 +3689,22 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-16: a start that prepared the shaders built its noted pipelines in play
+
+**What it did.** Under `RX_VK_LOAD=create` (the default where the GPU has mesh shaders) a start builds no pipeline before the
+title: a program's noted pipelines are made when the game makes the program (`vk_programs.cpp` `load_at_create`), found by its
+records in the program cache's list. The start that prepares the shaders reads or translates the state lists' programs, and
+their records leave that list, so their create calls queued nothing and every pipeline of theirs was made at its first draw.
+A cold start (an empty shader store, the same 60-second walk, the life log): 884 of 885 programs ready at their first draw,
+456 of them needing a pipeline, 424 of those created 100 ms or more before it; 984 pipelines and 837 ms of waits in play, the
+worst frame 391 ms. The next start, with the records on disk, made them all while the areas loaded.
+
+**The fix.** `precompile_at_create` gives the graphics programs a note names that are in memory already to the pass that
+builds, from the caches, the noted pipelines of the programs it holds (`gpu/vk/noted_loaded.h`), as upstream gives it the
+mesh fallback's (`fallback_loaded.h`). The same cold start: 4081 programs, 21927 noted pipelines built before the title in
+238 ms (the driver's own cache had them); 4 pipelines and 25 ms of waits in play, 874 of 885 first draws with their pipeline
+ready, the worst frame after the first 600 108 ms (a level load's textures). `tests/test_noted_loaded.py`.
+
+**Still made in play.** One program variant no preparation makes (translated at its first draw, 21 ms), and what neither a
+note nor the driver's cache has.
