@@ -73,6 +73,8 @@ CACHES = ("inhale_programs.bin", "inhale_programs.idx", "inhale_programs.zst.bin
           # (AMD FSR 4's unrolled layers' own pipeline cache: gpu/vk/vk_fsr4.cpp own_cache)
           "inhale_fsr4_pipelines.bin")
 PLAY_FILES = re.compile(r"inhale_vk_pipelines_play_[0-9]+\.bin")   # (what play adds to the pipeline cache: gpu/vk/vk_draw.cpp play_path)
+# (inhale) a shader store's own program cache, when the shared one names another store: gpu/vk/program_cache_name.h
+STORE_PROGRAMS = re.compile(r"inhale_programs_[0-9a-f]{8}\.(bin|idx)")
 # (what the game writes into its folder at run time, never a build's output: the caches (and the button prompts it makes) in
 # cache/, the logs in logs/ (host/game_layout.c)
 RUNTIME_DIRS = (CACHE_DIR + "/", "logs/")
@@ -890,7 +892,7 @@ def cmd_rt(a):
 
 
 def is_cache(name):
-    return name in CACHES or bool(PLAY_FILES.fullmatch(name))
+    return name in CACHES or bool(PLAY_FILES.fullmatch(name)) or bool(STORE_PROGRAMS.fullmatch(name))   # (inhale: STORE_PROGRAMS)
 
 
 def runtime_file(rel):

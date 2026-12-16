@@ -3689,3 +3689,27 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-16: stutter at every new area, the program cache emptied by another shader store
+
+**What the player saw.** 200-400 ms stops (up to 650) on entering each new area or room, in every session. The log's
+10-second status lines put them exactly where pipelines were built in play: a window with none never went past 20 ms,
+the ones with 400-560 new pipelines reached 215-360 ms. The pipelines came from the driver's own cache (2741 of 2745), so
+they were not compiles, but each was still about 1 ms of a draw's time, a few hundred at once.
+
+**Why they were built in play.** Every session's log said `program cache ...inhale_programs.bin: its programs are in
+another shader store (9ebdcc65, this one cd30b81d): prepared again` and `0 program keys kept`. The cache's head names the
+shader store its records are in (`spirv_pack.h`, `%LOCALAPPDATA%\Inhale\shaders`), and a run of another store started
+the file over. Runs started from the Claude desktop app (an MSIX package) see a `%LOCALAPPDATA%` of that app's own
+(`Packages\Claude_*\LocalCache\Local`), so the headless walks had another store, and each one emptied the player's cache
+for their next session. With a cache of its own store, the same walk builds no pipeline in play: they are made with their
+programs at create, while the area loads (8622 at create, 0 waits), and play stays at 18-28 ms.
+
+**The fix.** A store whose shared file names another store keeps its records in `inhale_programs_<store>.bin` and `.idx`
+(`gpu/vk/program_cache_name.h`, `vk_progcache.cpp` `disk_init`); a store that has such a file stays in it. Two stores no
+longer empty each other's cache. `tests/test_program_cache_name.py`.
+
+**Tried and dropped.** `RX_VK_LOAD_WORKERS=8` (default 2), cold cache, the same walk twice each, alternating stores:
+985 pipelines and 818-862 ms of waits either way, the worst frame 372-422 ms. The draws build what they lack themselves;
+the workers only load programs at create.
+
