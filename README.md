@@ -192,6 +192,19 @@ patch for the console does); or **The game's**. Objects outside the view keep th
 choice. It applies at once; `HOS_KIRBY_FAR=0`, `1` or `2` (in that order) chooses for that run and locks the row. On
 the first stage's walk the three choices cost the same processor time within what varies from run to run.
 
+**Expanded pipeline guesser.** The shader step at each start builds the pipelines your play has needed before, so a
+place you have been does not stutter again; the first visit to a new place can still stop briefly while its pipelines
+are made. **Graphics, Expanded pipeline guesser** (new after v0.8.2, off by default) has the next start's shader step
+also build, once, the many more pipelines Inhale predicts from the ones you have played (about 90,000 on this game),
+for the graphics driver's own cache. That step then takes substantially longer: about 3 minutes on an RTX 5090, much
+longer on a slower PC. It should reduce stutters, but it will not eliminate them: of the 249 pipelines one 14-minute
+session made in play, 84 were new to the driver and of shaders the step had prepared, and it would have covered 67 of
+them; it can do nothing for the 81 of shaders first met in play. Those it covers still load from the driver's cache
+when first drawn. The driver must keep them, about 1 GB of its cache with the pipelines of your play: NVIDIA's shader
+cache size (in its control panel) may need raising. It runs once while the row stays on; turning the row off and on
+again runs it again, and so does an update that changes how it guesses. `RX_VK_COMPILE_SHADERS=all` or `most` (or a build made with **Compile shaders: All**) decides
+instead and locks the row.
+
 **If the picture goes wrong where an older version drew it right**, set **Debug, Graphics queue order** to Arrival
 (after a restart) and report what you see. It hands the game's graphics work to your PC in the order of v0.2.0
 and before, in which the crystal covering of the Star-Crossed World stages vanishes for single frames.

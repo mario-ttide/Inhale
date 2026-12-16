@@ -45,6 +45,7 @@
 #include "prepare_journal.h"   // (kExitEntryLimit: the journalled preparation's exit status for one entry past its limit)
 #include "vk_fps.h"
 #include "memory_priority.h"
+#include "kirby_guess.h"   // (inhale: the Expanded pipeline guesser row: whether a start runs the prediction)
 #ifndef INHALE_ENV_H   // (env_on: the switches' one rule)
 #include "inhale_env.h"
 #endif
@@ -1594,8 +1595,10 @@ void prepare_with_screen() {
         if (!compile_all()) prep_skip[1].store(true);
         const bool prepared = !update && prepare_run(prep_progress, false);
         if (!prepared) prep_skip[0].store(true);
-        // (a first start, or one after a start that did not finish them: the pipelines the notes predict, into the driver's cache)
-        if ((prepared || (!update && predict_pending())) && compile_all() && !prepare_stopped()) {
+        // (a first start, or one after a start that did not finish them: the pipelines the notes predict, into the driver's cache.
+        // (inhale) Or one with none finished yet: the Expanded pipeline guesser row turned on in a prepared folder, kirby_guess.h)
+        if (kirby_guess::predict_at_start(compile_all(), update, prepared, predict_pending(), predicted_complete()) &&
+            !prepare_stopped()) {
             prep_done.store(0), prep_total.store(0);
             prep_stage.store(1);
             predict_run(prep_progress);
@@ -1813,7 +1816,11 @@ bool started_up() {
             WriteFile(console, line, (DWORD)n, &wrote, nullptr);
         };
         const bool update = prepare_is_update();   // (an update: what the notes name now, the rest in play)
-        if (!update && (prepare_run(progress, false) || predict_pending()) && compile_all()) predict_run(progress);
+        {   // (inhale: as the screen's start, kirby_guess.h)
+            const bool prepared = !update && prepare_run(progress, false);
+            if (kirby_guess::predict_at_start(compile_all(), update, prepared, predict_pending(), predicted_complete()))
+                predict_run(progress);
+        }
         if (update) state_list_run();
         precompile_run(progress);
         if (update) prepare_background();
