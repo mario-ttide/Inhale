@@ -46,6 +46,7 @@
 #include "fallback_lanes.h"
 #include "vk_paths.h"
 #include "spirv_pack.h"
+#include "program_cache_name.h"   // (inhale: a file of its own for each shader store)
 #include "vk_internal.h"
 #include "vk_progcache.h"
 #include "prepare_workers.h"
@@ -174,7 +175,7 @@ void disk_init() {
         // (longshot) RX_VK_PROGRAM_CACHE_ZSTD=1: each record compressed with zstd, in a file of its own so that a build
         // without this switch never reads it. SPIR-V compresses about 7.7x at zstd's level 3.
         disk_zstd = env_on("RX_VK_PROGRAM_CACHE_ZSTD");
-        const std::string path = cache_path(disk_zstd ? "inhale_programs.zst.bin" : "inhale_programs.bin");   // (vk_paths.h)
+        std::string path = cache_path(disk_zstd ? "inhale_programs.zst.bin" : "inhale_programs.bin");   // (vk_paths.h; inhale: not const)
         // (one Inhale at a time on a cache: a second one, started while the first wrote, took the record being written for one
         // cut short and cut the file there, under the first, whose list of records then named bytes written over since. Held
         // until the process ends)
@@ -198,6 +199,10 @@ void disk_init() {
         // (the shader store: one for every game folder of the player; none for the compressed cache)
         if (!disk_zstd) store_on = store.open(spirv_pack::default_dir());
         const uint32_t store_id = store_on ? store.id() : 0;
+        // (inhale) a file whose records are in another shader store is left to it, and this store's go to
+        // inhale_programs_<store>.bin: two stores on one folder (a packaged app's runs see a %LOCALAPPDATA% of their own) took
+        // turns starting the file over, and the player's next session built its pipelines in play (program_cache_name.h)
+        path = program_cache_name::pick(path, store_id, disk_zstd ? kDiskMagicZstd : kDiskMagic);
         uint32_t file_store = 0;   // (the store the file's records name: 0 none)
         const uint64_t stamp = program_cache_stamp();
         const size_t head_size = disk_zstd ? kZstdHead : 16;   // (the zstd cache's head has the record's kind too)
