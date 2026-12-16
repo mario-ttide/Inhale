@@ -5,7 +5,8 @@
 // restart, and a row whose variable is set is locked. vk_menu.cpp's row_shown hides them while the other game runs
 // (kirby_row). And Frame rate (HOS_KIRBY_FPS, 30 or 60) after Dynamic resolution: the host asks for it every present
 // (HOS_OPT_KIRBY_FPS, host/kirby_fps.c), so that one applies in play. Keep speed under 20 FPS (HOS_KIRBY_KEEP_SPEED,
-// 1 or 0) after it, the same way (HOS_OPT_KIRBY_KEEP_SPEED).
+// 1 or 0) after it, the same way (HOS_OPT_KIRBY_KEEP_SPEED). Distant animation (HOS_KIRBY_FAR, 0 1 or 2) after that, the
+// same way (HOS_OPT_KIRBY_FAR, host/kirby_far.c).
 #include "menu_module.h"
 #include "../compat/inhale_env.h"   // (env_int)
 
@@ -27,6 +28,12 @@ const char* locked_by(const char* name) {
         const int on = env_int(name, -1);
         return on == 0 || on == 1
                    ? "Set by HOS_KIRBY_KEEP_SPEED (inhale_env.txt or the environment): remove that line to choose here."
+                   : nullptr;
+    }
+    if (!strcmp(name, "HOS_KIRBY_FAR")) {   // (a choice only at 0, 1 or 2, as host/kirby_far.c reads it)
+        const int reach = env_int(name, -1);   // (not "far": a Windows header macro)
+        return reach >= 0 && reach <= 2
+                   ? "Set by HOS_KIRBY_FAR (inhale_env.txt or the environment): remove that line to choose here."
                    : nullptr;
     }
     if (!strcmp(name, "HOS_SCENE_HEIGHT") ? env_int(name, -1) < 0 : !getenv(name)) return nullptr;
@@ -83,7 +90,17 @@ MENU_MODULE(kirby_env_rows) {
               .value = &opts.kirby_keep_speed,
               .lo = 0, .hi = 1,
               .preset_exempt = true,
-              .locked = [] { return locked_by("HOS_KIRBY_KEEP_SPEED"); }}, menu::after("kirby_frame_rate"));
+              .locked = [] { return locked_by("HOS_KIRBY_KEEP_SPEED"); }}, menu::after("kirby_frame_rate"))
+        .row({.key = "kirby_distant_animation",
+              .label = "Distant animation",
+              .help = "How far away objects and enemies animate at the full frame rate. The game's: past a middle "
+                      "distance at half of it, further at a quarter, and the farthest stand still. Middle distance: "
+                      "only the farthest stand still. All distances: every object in view. Applies at once.",
+              .value = &opts.kirby_far,
+              .lo = 0, .hi = 2,
+              .choices = {"The game's", "Middle distance", "All distances"},
+              .preset_exempt = true,
+              .locked = [] { return locked_by("HOS_KIRBY_FAR"); }}, menu::after("kirby_keep_speed"));
     menu::tab("audio")
         .row({.key = "centre_to_front",
               .label = "Centre in front speakers",

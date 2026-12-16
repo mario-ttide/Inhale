@@ -159,6 +159,7 @@ enum { HOS_OPT_PAD_PER_PLAYER = 1001 };
    every present (host/kirby_fps.c). The existing option callback: no new member. */
 enum { HOS_OPT_KIRBY_FPS = 1002 };
 enum { HOS_OPT_KIRBY_KEEP_SPEED = 1003 };   /* (inhale) Keep speed under 20 FPS: 1 the step's ceiling at 6 (host/kirby_fps.c) */
+enum { HOS_OPT_KIRBY_FAR = 1004 };   /* (inhale) Distant animation: 0 the game's, 1 middle distance, 2 all distances at the frame rate (host/kirby_far.c) */
 
 /* (longshot) the controls' names (host/nn_hid.c, host/pad_sdl.c, the pad_ and key_ lines of inhale_options.ini):
    the Switch's buttons in nn::hid's bit order, and a gamepad's inputs by position (the bottom face button first:

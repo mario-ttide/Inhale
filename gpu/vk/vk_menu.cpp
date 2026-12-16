@@ -957,7 +957,7 @@ bool is_oot_row(const Row& r) {
 bool kirby_row(const Row& r) {
     return r.value == &opts.dof || r.value == &opts.scene_size || r.value == &opts.kirby_dynres ||
            r.value == &opts.centre_front || r.value == &opts.queue_order || r.value == &opts.kirby_fps ||
-           r.value == &opts.kirby_keep_speed;
+           r.value == &opts.kirby_keep_speed || r.value == &opts.kirby_far;
 }
 // (inhale: upstream's, gone from here with the row (menu/pipeline_list.cpp): row_shown hides the row by it)
 bool is_share_row(const Row& r) { return !r.value && r.tab == TAB_DEBUG && !strcmp(r.name, "Save my pipeline list"); }

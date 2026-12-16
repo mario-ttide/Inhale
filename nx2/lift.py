@@ -207,11 +207,11 @@ def main():
         oot_shadow_fit.install(L, img, next((m["build_id"] for m in meta["modules"] if m["name"] == "main"), ""))
         import oot_jitter   # (the temporal upscalers' camera jitter, DLSS's and FSR 3.1's: none unless one runs, host/rx_backend.c)
         oot_jitter.install(L, img)
-    if a.standalone:   # (inhale) far animated objects at the frame rate, not half of it: nx2/kirby_far.py
+    if a.standalone:   # (inhale) far animated objects at the frame rate the Distant animation row chooses: nx2/kirby_far.py
         import kirby_far
         mod = next((m for m in meta["modules"] if m["name"] == "main"), None)
         if mod:
-            kirby_far.install(img, mod["base"], mod.get("build_id", ""))
+            kirby_far.install(L, img, mod["base"], mod.get("build_id", ""))
             import kirby_wide   # (inhale) the cameras at the screen's ratio: nx2/kirby_wide.py
             kirby_wide.install(L, img, mod["base"], mod.get("build_id", ""))
     discover.discover(L, img_dir, chunks.file_jobs(), max_insns=a.max_func)

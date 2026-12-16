@@ -184,6 +184,14 @@ under 30 either. It applies at once; `HOS_KIRBY_KEEP_SPEED=1` (or `0`) chooses f
 The game then moves further in one frame than its makers allowed for, and that was tried in two short walks only: if
 Kirby or an enemy passes through a wall or a floor, or a timer runs wrong, turn the row off and report it.
 
+**Distant animation.** The game animates far objects and enemies less often than near ones: past a middle distance at
+half the frame rate, further at a quarter, and the farthest stand still. Inhale has played the first two at the full
+frame rate since its first version. **Graphics, Distant animation** (new after v0.8.2) chooses: **Middle distance**,
+the default, as before; **All distances**, which also animates the farthest objects in view (as the 60 fps "Full"
+patch for the console does); or **The game's**. Objects outside the view keep the game's slower updates at every
+choice. It applies at once; `HOS_KIRBY_FAR=0`, `1` or `2` (in that order) chooses for that run and locks the row. On
+the first stage's walk the three choices cost the same processor time within what varies from run to run.
+
 **If the picture goes wrong where an older version drew it right**, set **Debug, Graphics queue order** to Arrival
 (after a restart) and report what you see. It hands the game's graphics work to your PC in the order of v0.2.0
 and before, in which the crystal covering of the Star-Crossed World stages vanishes for single frames.

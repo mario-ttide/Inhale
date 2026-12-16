@@ -3689,3 +3689,30 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-16: Distant animation, a choice in play
+
+- Asked: an option to animate distant enemies and objects at the full frame rate, as the Switch 2 build's "60fps -
+  Full" patch (1.1.0, the same build id `395fc326`) does: one word, `main+0x8e215c` `b.pl` to `b` (to `0x8e21a0`), at
+  the listed offset (its `offset_shift 0x100` is not added, as for the Switch 1 patch above). That branch is the third
+  distance step's, which `nx2/kirby_far.py` had left the game's.
+- What level 3 does: the dispatch sets the animation's `+0x19a7`; the per-frame step at `main+0x646500` moves it to
+  `+0x19a8` and keeps the time only when the skip came from levels 1 and 2 (`+0x19a6`, set from `+0x19a5`), and
+  `main+0x645710` skips the update while either is set. So levels 1 and 2 catch up in steps of 2 and 4 frames, and
+  level 3 holds the animation still (its time is dropped).
+- The change: the three word edits became C after the four distance compares (`main+0x8e2158`, `0x8e217c`,
+  `0x8e219c`, `0x8e21f0`), each clearing N when `kirby_far_reach` (host/kirby_far.c) reaches its step: the branch then
+  goes the game's own "not past this step" way. Reach 1 is exactly the three edits and the default; 2 also skips the
+  third step; 0 is the game's. The Graphics tab's Distant animation row sets it, read every present
+  (`HOS_OPT_KIRBY_FAR` 1004, the existing option callback); `HOS_KIRBY_FAR` stands over it. C after the level's store
+  (`main+0x8e2314`) counts the levels for `HOS_KIRBY_FAR_LOG=1`. The sort function now keeps the guest context
+  (`keep_spliced`: `main+0x8e1dc0`, 12 functions with spliced code, 11 before).
+- Measured, headless, the first stage's walk (`work/cpu_far.sh`, levels a frame over 300 presents): at 0, up to 6.7
+  objects at level 1, 17.8 at level 2 and 16 at level 3; at 1, none at level 1 and still 6 to 16 at level 3; at 2, none
+  at level 3, the ones in view at level 0 and the others at level 2 (outside the view; the visibility test is the
+  game's). The process's CPU seconds between presents 1800 and 3000 (20 s at 60): 2.09 before the change, 1.73, 2.36
+  and 1.97 at 0, 1 and 2, and 2.06 and 1.96 again at 1 and 2: no difference past the noise.
+- Not seen on screen: in the walk's still frames (presents 4300-4359) the two objects in view that leave level 3 at 2
+  change no pixel more often than at 1. The levels say what changes; a stage with far enemies in view is where to look.
+- Tests: `nx2/test_kirby_far.py` (the hooks, and the branch each compare feeds), `tests/test_kirby_far_row.py` (the
+  choice, the variable over the row, the log, the row and its lock).
