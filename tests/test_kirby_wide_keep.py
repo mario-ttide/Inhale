@@ -111,7 +111,8 @@ namespace mkwvk {
 static int oot = 0;   // (vk_menu.cpp's oot_game: 0 this game, 1 the other)
 bool menu_oot_rows() { return oot != 0; }
 struct Texture { uint32_t width = 0, height = 0; bool gpu_written = false; };
-struct Targets { Texture* color[8]{}; int n = 0; uint32_t width = 0, height = 0; };
+struct Targets { Texture* color[8]{}; int n = 0; uint32_t width = 0, height = 0;
+                 float native_scale = 0.0f; int32_t native_x0 = 0, native_y0 = 0; uint32_t guest_w = 0, guest_h = 0; };
 struct nvn_p_bind_buf { uint64_t addr = 0; uint32_t size = 0; };
 struct NvnState { float viewport[16][4]{}; nvn_p_bind_buf ubo[6][16]{}; int32_t scissor[4]{}; };
 // (a program's stages: what its vertex stage (0) reads of its constant buffers, c3 the layouts')

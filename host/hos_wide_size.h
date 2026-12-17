@@ -9,9 +9,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* The host and the menu accept the same custom output shapes and pixel budget. */
+/* The host and the menu accept the same custom output shapes and pixel budget. (inhale) Up to 5120 x 2880's pixels, or
+   anything within 7680 x 4320 (8K, 6K's 6144 x 3456, a 32:9 screen's 7680 x 2160): this game's scene is drawn at that size
+   too (host/kirby_res.c kirby_scn_shape), its render targets' pool grown with it (kirby_rt_pool_bytes; upstream's game
+   holds its own pool at 900 MB, host/nn_applet.c hos_rt_pool_size), and the window, the HUD and menus are drawn at the
+   output's own size by the renderer (gpu/vk/kirby_native.h) */
 static inline int hos_output_size_valid(uint32_t w, uint32_t h) {
-    return w >= 640 && h >= 360 && (uint64_t)w * h <= 5120ULL * 2880 &&
+    return w >= 640 && h >= 360 && ((uint64_t)w * h <= 5120ULL * 2880 || (w <= 7680 && h <= 4320)) &&
            (uint64_t)w * 4 >= (uint64_t)h * 5 && (uint64_t)w * 9 <= (uint64_t)h * 48;
 }
 
@@ -55,6 +59,15 @@ static inline double hos_wide_max_px(void) {
     const char *e = getenv("HOS_WIDE_MAX_PX");
     const double v = e ? atof(e) : 0.0;
     return v >= 640.0 * 360.0 ? v : 5120.0 * 2160.0;
+}
+/* (inhale) The most pixels the picture takes for an output of w x h: hos_wide_max_px(), or, for an output of a shape of its
+   own (hos_output_own_shape) with more, the output's own pixels, so 7680 x 2160 chosen draws a 7680 x 2160 picture rather
+   than 6256 x 1760 stretched. The cap stays for a 16:9 output widened to the screen's shape (a 32:9 screen at the 3840 x 2160
+   output keeps 6256 x 1760: its pool, scaled and not held to 900 MB, failed the game's reservation at 1.4 GB).
+   HOS_WIDE_MAX_PX, when set, wins */
+static inline double hos_wide_max_px_for(uint32_t w, uint32_t h) {
+    const double cap = hos_wide_max_px(), own = (double)w * h;
+    return !getenv("HOS_WIDE_MAX_PX") && hos_output_own_shape(w, h) && own > cap ? own : cap;
 }
 
 /* (longshot) The Aspect ratio row (ultrawide=) as the game starts with it: 1 the monitor's shape, 0 the game's 16:9. saved: the

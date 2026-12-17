@@ -50,6 +50,7 @@
 #endif
 #include "inhale_no_gpu.h"   // (why Vulkan listed no GPU, where the PC says: pick_device)
 #include "switches.h"   // (the switches' table: what the run has set, said at the start)
+#include "kirby_stereo.h"   // (inhale) LeiaSR's shared images: the extension asked for
 #ifndef _WIN32
 extern char** environ;
 #endif
@@ -445,6 +446,9 @@ bool create_device() {
     optional(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME, dev.external_memory_host);
     optional(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, dev.external_memory_fd);   // (guest memory as udmabufs: vk_memory.cpp import_dma_buf)
     if (dev.external_memory_fd) optional(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME, dev.dma_buf_import);
+#ifdef _WIN32
+    optional("VK_KHR_external_memory_win32", kirby_stereo::ext_memory_win32);   // (inhale) LeiaSR's shared images: kirby_stereo.h
+#endif
     optional(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME, dev.pipeline_library);
     bool module_id = false;   // (not a field of dev: vk_state.h is part of the translator's stamp)
     optional(VK_EXT_SHADER_MODULE_IDENTIFIER_EXTENSION_NAME, module_id);

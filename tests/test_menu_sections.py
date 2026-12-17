@@ -34,6 +34,7 @@ GRAPHICS = [
     ("Post-processing", ["ReShade preset", "Compare ReShade Preset", "User preset file", "Rescan ReShade presets"]),
     ("Detail", ["Anisotropic filtering", "Shadow resolution"]),
     ("GPU and memory", ["GPU device"]),
+    ("Stereoscopic 3D", ["Stereoscopic 3D", "3D depth", "3D convergence", "Swap eyes"]),   # (inhale: gpu/vk/menu/kirby_stereo.cpp)
 ]
 
 

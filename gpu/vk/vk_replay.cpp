@@ -71,6 +71,8 @@
 #include "shader_recompiler/backend/spirv/mma_layout.h"   // (graphics_table_loads, mesh_fallback_pages: replay_start)
 #include "flush_owed_inhale.h"   // (inhale: a blocking wait's fence sends the batch its submit lands in, held after its send)
 #include "kirby_upscale.h"   // (inhale: the part of the window texture a present shows, for the upscale stand-in)
+#include "kirby_native.h"   // (inhale) the window texture at the output's size, native HDR
+#include "kirby_stereo.h"   // (inhale: stereoscopic 3D, the second eye replayed at the present)
 #include "vk_work.h"   // (after the others: counts the commands that do GPU work, for full_barrier)
 
 namespace mkwvk {
@@ -1760,6 +1762,13 @@ void replay(VkCommandBuffer& cmd, NvnState& s, const uint8_t* p, const uint8_t* 
         bool split_after = false;   // (RX_VK_READBACK_EARLY: an update of uniforms the CPU reads back: its part ends after it)
         const uint8_t* a = p + 8;
         const uint32_t avail = h.size - 8;
+        // (inhale) stereoscopic 3D's second eye (kirby_stereo.h): the frame again, with no event, wait or counter of its own: the
+        // game and the other queues had the first eye's
+        if (kirby_stereo::second_eye() && (h.op == NOP_SIGNAL_EVENT || h.op == NOP_WAIT_EVENT || h.op == NOP_REPORT_COUNTER ||
+                                           h.op == NOP_RESET_COUNTER)) {
+            p += h.size;
+            continue;
+        }
         // (the part's end maybe_split asked for: here, right before a draw with a vertex stage that will be recorded, so that
         // the next part begins with it and not with a mesh draw or a dispatch)
         if (part_end_wanted && (h.op == NOP_DRAW || h.op == NOP_DRAW_IDX || h.op == NOP_DRAW_INDIRECT) &&
@@ -2533,6 +2542,145 @@ void bench_frame(int64_t presents) {
     logf("%s", line);
 }
 
+/// (inhale) (the state each of this frame's submits started its replay from, by its first command buffer: the second eye replays it
+/// from there, as its queue had it, in a copy of its own; the queues' states go on from where the first eye left them)
+std::unordered_map<uint64_t, std::unique_ptr<NvnState>> stereo_starts;
+uint64_t stereo_key(const uint64_t* handles, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (handles[i]) return handles[i] ^ (uint64_t)n << 56;
+    return 0;
+}
+void stereo_note_start(const uint64_t* handles, int n) {
+    if (kirby_stereo::mode() == kirby_stereo::Off) return;
+    const uint64_t key = stereo_key(handles, (size_t)n);
+    if (!key) return;
+    auto& s = stereo_starts[key];
+    if (!s) s = std::make_unique<NvnState>();
+    *s = *cur_state;
+}
+void stereo_use_state(NvnState* s) {
+    static uint64_t gen_base = 1ull << 62;   // (apart from use_queue_state's: the draw path's caches made afresh)
+    cur_state = s;
+    gen_base += 1ull << 32;
+    s->bind_gen = gen_base, s->rt_serial = gen_base;
+    for (int k = 0; k < kNvnStages; k++) s->tex_gen[k] = gen_base, s->ssbo_gen[k] = gen_base;
+}
+
+/// (a recording of its own, after the work before it on the one queue)
+template <class F>
+Recording& stereo_recording(F&& body) {
+    const uint64_t value = pushed.load();
+    rec_value_now = value;
+    ub_first_of_recording = ub_updates.size();
+    Recording& r = begin_recording(value);
+    memory_begin_submission();
+    full_barrier(r.cmd);
+    body(r.cmd);
+    full_barrier(r.cmd);
+    memory_end_submission(r.cmd, r.part);
+    submit_recording(r, false);
+    return r;
+}
+
+/// (after the present, any way it went) the presented window texture's own picture back: kirby_stereo::restore
+void stereo_after_present() {
+    if (kirby_stereo::mode() == kirby_stereo::Off) return;
+    std::lock_guard lk(replay_mu);
+    stereo_recording([](VkCommandBuffer c) { kirby_stereo::restore(c); });
+}
+
+/// (inhale) Stereoscopic 3D (kirby_stereo.h): the frame's second eye, at its present. The window texture the frame drew (one
+/// presented lately whose last write is this frame's) is kept as it is now (the first eye: the frame as the game submitted
+/// it), the frame is replayed again as bench_replay replays it, each submit from the state it started from, with the second
+/// eye's camera in its uniform buffers, and the texture is kept again (the second eye). The game reads its last window
+/// texture as history: the second eye's replay reads the second eye's picture of the frame before there. Then the presented
+/// texture's pair goes into it as the mode shows them (its own picture back after the present: stereo_after_present). The
+/// game is held as for the bench (replayed_hold): it does not reuse this frame's memory until the second eye is recorded
+bool stereo_frame(const nvn_tex* t, const int crop[4]) {
+    static nvn_tex recent[4];
+    static int nrecent = 0;
+    if (kirby_stereo::mode() == kirby_stereo::Off || !t) return false;
+    kirby_stereo::present_begins();
+    {   // (the window textures presented lately, by their storage)
+        int i = 0;
+        while (i < nrecent && recent[i].gpu != t->gpu) i++;
+        if (i == nrecent) {
+            if (nrecent < 4) nrecent++;
+            for (int j = nrecent - 1; j > 0; j--) recent[j] = recent[j - 1];
+            recent[0] = *t;
+        }
+    }
+    const uint64_t frame = texture_frame_no();
+    std::vector<Texture*> drawn;
+    for (int i = 0; i < nrecent; i++) {
+        Texture* c = texture_for_present(&recent[i]);
+        if (c && c->image && c->gpu_written && c->last_written == frame && (c->aspect & VK_IMAGE_ASPECT_COLOR_BIT) &&
+            std::find(drawn.begin(), drawn.end(), c) == drawn.end())
+            drawn.push_back(c);
+    }
+    Texture* tex = texture_for_present(t);   // (last: the present's source, as do_present asks it again)
+    const auto one = [](auto&& body) { stereo_recording(body); };
+    bool both = false;
+    if (!drawn.empty() && !frame_submits.empty()) {
+        replayed_hold = std::max<uint64_t>(1, frame_first_value - 1);
+        const size_t ub_before = ub_updates.size();
+        bool ok = false;
+        // (the window textures shown lately and not drawn now: the frame's history (its temporal passes read the last window
+        // picture). The second eye reads its own eye's of the frame before, and the first eye's goes back after)
+        std::vector<VkImage> history;
+        for (int i = 0; i < nrecent; i++) {
+            Texture* c = texture_for_present(&recent[i]);
+            if (c && c->image && std::find(drawn.begin(), drawn.end(), c) == drawn.end() &&
+                std::find(history.begin(), history.end(), c->image) == history.end())
+                history.push_back(c->image);
+        }
+        one([&](VkCommandBuffer c) {
+            for (Texture* d : drawn) ok |= kirby_stereo::capture_eye(c, 0, d->image, d->format, d->width, d->height);
+            if (ok)
+                for (VkImage h : history) kirby_stereo::history_eye(c, h, 1);
+        });
+        if (ok) {
+            kirby_stereo::set_second_eye(true);
+            NvnState* const keep = cur_state;
+            static NvnState scratch;
+            for (const auto& hs : frame_submits) {
+                const auto it = stereo_starts.find(stereo_key(hs.data(), hs.size()));
+                if (it != stereo_starts.end()) {
+                    scratch = *it->second;
+                    occ_state_copied(scratch);
+                    stereo_use_state(&scratch);
+                }
+                bench_replay(hs);
+            }
+            stereo_use_state(keep);
+            kirby_stereo::set_second_eye(false);
+            one([&](VkCommandBuffer c) {
+                for (Texture* d : drawn) both |= kirby_stereo::capture_eye(c, 1, d->image, d->format, d->width, d->height);
+                for (VkImage h : history) kirby_stereo::history_eye(c, h, 0);
+            });
+        }
+        if (ub_updates.size() > ub_before) ub_updates.resize(ub_before);   // (the second eye's own: as the bench drops them)
+        replayed_hold = 0;
+    }
+    bool shown = false;
+    if (tex && tex->image && tex->gpu_written)
+        one([&](VkCommandBuffer c) { shown = kirby_stereo::compose(c, tex->image, tex->format, tex->width, tex->height, crop); });
+    // (LeiaSR: the eyes into the weaver's input, done before its weave; the woven picture back for the present: leia_woven)
+    if (shown && kirby_stereo::mode() == kirby_stereo::LeiaSR) {
+        VkImage eyes[2];
+        int rect[4];
+        if (kirby_stereo::shown_eyes(eyes, rect) && kirby_stereo::leia_prepare((uint32_t)rect[2], (uint32_t)rect[3])) {
+            bool fed = false;
+            Recording& r = stereo_recording([&](VkCommandBuffer c) { fed = kirby_stereo::leia_record_input(c); });
+            recording_wait(r);
+            if (fed && kirby_stereo::leia_weave()) stereo_recording([](VkCommandBuffer c) { kirby_stereo::leia_record_output(c); });
+        }
+    }
+    kirby_stereo::frame_done(shown);
+    stereo_starts.clear();
+    return shown;
+}
+
 /// A slow submit (over 15 ms): what took its time, logged (60 of them). The stalls in it are exact (PROF, PROF_EXACT); the
 /// per-draw phases' cheap part is sampled, one draw in eight (PROF_HOT): an estimate, exact with RX_VK_PROF_ALL=1
 struct SlowWatch {
@@ -2863,6 +3011,7 @@ bool run_submit(const uint64_t* handles, int n, uint64_t value, uint64_t queue, 
         texture_ahead_run();   // (longshot, RX_VK_TEX_AHEAD: into this recording's uploads, while the frames are light)
         temporal_prewarm(first.cmd);   // (longshot, RX_VK_DLSS_PREWARM: DLSS's feature, in a light frame before the first 3D one)
     }
+    if (cb == 0 && !p && n > 0) stereo_note_start(handles, n);   // (inhale) the state the submit starts from: its second eye's
     VkCommandBuffer cmd = rec_cur->cmd;
     const uint8_t* stop = nullptr;
     for (; cb < n; cb++, p = nullptr) {
@@ -5447,6 +5596,7 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
     status_tick();   // (the status line, and the video-memory warning)
     reflex_present_begins();
     struct ReflexSleep { ~ReflexSleep() { FpsWait fw(fps_stats::kPace); reflex_sleep(); antilag_input(); } } reflex_sleep_after;
+    struct StereoAfter { ~StereoAfter() { stereo_after_present(); } } stereo_after;   // (inhale) the game's picture back
     {   // (longshot, RX_VK_PASS_TRACE_AT=<frames>: the passes of the frames around these frame numbers, for finding what a frame is made of)
         static std::atomic<int64_t> seen{0};
         static const int64_t at = getenv("RX_VK_PASS_TRACE_AT") ? atoll(getenv("RX_VK_PASS_TRACE_AT")) : 0;
@@ -5468,6 +5618,7 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
         std::lock_guard lk(replay_mu);
         bench_frame(presents);
         SlowWatch slow("present");
+        stereo_frame(t, crop);   // (inhale) stereoscopic 3D's second eye, into the window texture before it is shown
         frame_submits.clear();
         PROF(PROF_PRESENT);
         const uint64_t value = present_value ? present_value : ++q_values;
@@ -5487,6 +5638,7 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
                  t ? t->d.width : 0, t ? t->d.height : 0, t ? t->d.format : 0,
                  tex ? (tex->gpu_written ? "rendered" : "never rendered") : "no image");
         if (tex) src = tex->image, sw = tex->width, sh = tex->height;
+        if (tex) kirby_native::note_present(r.cmd, tex, crop);   // (inhale) the window texture at the output's size (kirby_native.h)
         if (t && !dropped_output) temporal_note_present(t->d.width, t->d.height);   // (RX_VK_DLSS_PREWARM: the size its feature is made for)
         if (trial.generation && t) {
             trial.serial = t->serial;
@@ -5527,6 +5679,18 @@ void do_present(const nvn_tex* t, const int crop[4], uint64_t native_generation 
                           sampled_format == VK_FORMAT_A8B8G8R8_SRGB_PACK32;
             tex->last_frame = texture_frame_no();
             tex->last_value = std::max(tex->last_value, value);
+        }
+        {   // (inhale) LeiaSR: the woven picture (kirby_stereo_leia.cpp) shown in place of the game's, 1:1
+            uint32_t lw = 0, lh = 0;
+            if (const VkImage woven = kirby_stereo::leia_woven(&lw, &lh))
+                src = woven, sw = lw, sh = lh, crop = nullptr, direct_view = VK_NULL_HANDLE, direct_scale = false, source_srgb = false;
+        }
+        // (inhale) the picture drawn at the output's size shown in place of the game's 2560 x 1440 part of its window texture;
+        // with native HDR, linear light that the HDR pass encodes (kirby_native.h)
+        if (kirby_native::Source ns; tex && kirby_native::present_source(tex, &ns)) {
+            src = ns.image, sw = ns.w, sh = ns.h, crop = nullptr, source_srgb = false;
+            if (direct_view || ns.linear) direct_view = ns.view;
+            if (ns.linear) direct_scale = true;
         }
         // (frame interpolation: made frames and this one shown by the display thread, vk_framegen.cpp. Recorded
         // after the submit that signals the present's value, in a submit of its own: the game waits for that value
@@ -6578,7 +6742,8 @@ void present_image_with_trial(VkImage src, uint32_t sw, uint32_t sh, const int c
     // format the game presents (do_present): at 100% contrast it writes the game's PQ codes as they are. Never blitted from its
     // image: a blit converts from the image's own format, not the picture's)
     const bool native_pq = present_native_pq.load(std::memory_order_relaxed);
-    const VkImage scaled = allow_scale && src && view ? framegen_scale(f.cmd, view, src, sw, sh, crop, rect.w, rect.h, native_pq) : VK_NULL_HANDLE;
+    // (inhale: native HDR's linear picture is already the output's size, and the scale pass writes 8 bits: kirby_native.h)
+    const VkImage scaled = allow_scale && src && view && !kirby_native::present_linear() ? framegen_scale(f.cmd, view, src, sw, sh, crop, rect.w, rect.h, native_pq) : VK_NULL_HANDLE;
     // (longshot) the Insert menu's HDR: the picture (scaled, or the game's own with its crop) to HDR10, copied in as the SDR one is
     const int colour = menu_colour_vision_mode();
     const bool correct_sdr = src && !dev.hdr && colour_vision::enabled(colour);

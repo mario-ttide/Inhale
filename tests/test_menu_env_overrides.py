@@ -154,7 +154,7 @@ int main(int argc, char** argv) {
     // The player's own: pace off, Per frame, 75%, Bilinear, 3x, a size of their own
     opts.pace = 0, opts.realtime = 0, opts.resolution = 2, opts.upscale = 0, opts.framegen = 3;
     opts.output_res = parse_output("3000x1688");
-    CHECK(opts.output_res == custom_index() && custom_index() == 7);   // (2048x1152, 1280x720 to 5120x2880, then the player's)
+    CHECK(opts.output_res == custom_index() && custom_index() == 9);   // (2048x1152, 1280x720 to 7680x4320, then the player's)
     setenv("RX_VK_PACE", "1", 1);
     setenv("HOS_REALTIME_STEP", "1", 1);
     setenv("HOS_DYNRES", "1", 1);
