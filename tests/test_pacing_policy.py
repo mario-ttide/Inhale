@@ -21,12 +21,13 @@ STUBS = r'''
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>   // (inhale: kirby_fps_rate's std::size)
 #include "gpu/vk/compat/inhale_env.h"
 #include "gpu/vk/fps_stats.h"
 #include "gpu/vk/vk_api.h"
 
 namespace fps_stats = mkwvk::fps_stats;
-struct { int fps_cap = 0, vsync = 0, framegen = 0, kirby_fps = 0; } opts;   // (inhale: kirby_fps, fps_cap_now reads it)
+struct { int fps_cap = 0, vsync = 0, framegen = 0, kirby_fps = 0, kirby_fps_cap = 0; } opts;   // (inhale: kirby_fps and kirby_fps_cap, fps_cap_now reads them)
 int refresh_mhz = 0;
 int display_refresh_mhz() { return refresh_mhz; }
 
@@ -270,6 +271,7 @@ def source_cuts():
         block(host, "static void realtime_step("),
         block(host, "HLE(_ZN2nn2vi24QueryDisplayVrrSupported"),
         block(menu, "int menu_vsync() {"),
+        block(menu, "int kirby_fps_rate() {"),   # (inhale: fps_cap_now calls it)
         block(menu, "int fps_cap_now() {"),
         block(menu, "double fps_target_ms() {"),
         block(fg, "int framegen_capped("),

@@ -171,10 +171,21 @@ Inhale Builder, choose **Update an existing game folder** to build your folder a
 **Frame rate.** The game runs at 60 frames a second. On a slower PC it keeps its own speed down to 20 frames a
 second, and under that it goes into slow motion. Where a graphics card holds 30 but swings under 60, set **Graphics,
 Frame rate** to 30 (new in v0.7.0): the game then draws a steady 30 frames a second at the same game speed. It applies
-at once; the opening movie and the loading screens stay at 60. The environment variable `HOS_KIRBY_FPS=30` (or `60`)
-chooses for that run and locks the row. On a card that stays under 30, leave it at 60: 30 is slower there (an Intel
+at once; the opening movie and the loading screens stay at 60. The environment variable `HOS_KIRBY_FPS=30` (or `60`, `120`, or a rate
+of Frame rate cap's, below) chooses for that run and locks the row. On a card that stays under 30, leave it at 60: 30 is slower there (an Intel
 UHD 620 at 960 x 540 gave 24 frames a second at the game's speed at 60, and 20 at three quarters of the speed at 30).
 Choose a smaller scene for such a card instead (Resolution, above).
+
+For a screen of 120 Hz or more, **Graphics, Frame rate** at 120 draws 120 frames a second at the same game speed. It
+applies at once, raises the Game frame rate cap to 120 while that is at 60, and needs a PC that holds 120: under it the
+game keeps its speed with fewer frames, as at 60. `HOS_KIRBY_FPS=120` chooses it for a run. New, and checked in a
+walk through the first stage only: if something moves too fast or too slow at 120, go back to 60 and report it.
+
+The row's choices are 30, 60, 120 and **Match frame rate cap**, which shows a **Frame rate cap** row under it: 144, 160,
+165, 180, 240 or 1000 (unlocked), at the same game speed. Pick your screen's refresh rate. 1000 runs as fast as the PC
+can, and with V-Sync on the screen's refresh rate is the limit. The cap row stands over the Game frame rate cap while
+Match is chosen. `HOS_KIRBY_FPS=144` (or any rate of the cap row's) chooses it for a run. Newer than 120 and less
+checked: if something moves too fast or too slow, go back to 60 and report it.
 
 Where a card stays under 20 frames a second all the same, **Graphics, Keep speed under 20 FPS** (new in v0.7.0, off
 unless you turn it on) takes the slow motion away: the game keeps its own speed down to 10 frames a second. It does

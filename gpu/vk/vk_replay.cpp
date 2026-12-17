@@ -8351,6 +8351,7 @@ void fill_replay_table(MkwVkRenderer& t) {
         if (id == HOS_OPT_SPRINT) return opts.sprint;
         if (id == HOS_OPT_PAD_PER_PLAYER) return opts.pad_per_player;   // (inhale) host/kirby_npad.c
         if (id == HOS_OPT_KIRBY_FPS) return opts.kirby_fps;   // (inhale) host/kirby_fps.c
+        if (id == HOS_OPT_KIRBY_FPS_CAP) return opts.kirby_fps_cap;   // (inhale) host/kirby_fps.c
         if (id == HOS_OPT_KIRBY_KEEP_SPEED) return opts.kirby_keep_speed;   // (inhale) host/kirby_fps.c
         if (id == HOS_OPT_SPRINT_TOGGLE)
             return host && host->version >= 40 && host->binding ? host->binding(HOS_BIND_SPRINT_TOGGLE, 0, 0) : 0;
@@ -8362,7 +8363,7 @@ void fill_replay_table(MkwVkRenderer& t) {
         if (id == HOS_OPT_SHADOW_RES) return menu_shadow_res();
         if (id == HOS_OPT_DAMAGE_TAKEN) return menu_damage_taken();
         if (id == HOS_OPT_SKIP_OPENING) return opts.skip_opening;
-        if (id == HOS_OPT_FPS_CAP) return opts.fps_cap;
+        if (id == HOS_OPT_FPS_CAP) return menu_fps_cap_index();   // (inhale) the Frame rate row's 120 paces at 120 (vk_menu.cpp)
         if (id == HOS_OPT_HOLD_TOGGLE) return opts.hold_toggle;
         if (id == HOS_OPT_MOUSE_INVERT_X) return opts.mouse_invert_x;
         if (id >= HOS_OPT_HUD_LAYOUT && id <= HOS_OPT_HUD_MINIMAP) return menu_hud_option(id);

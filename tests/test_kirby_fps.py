@@ -14,6 +14,13 @@ the step's ceiling at +0x34). No game, no game data.
   - another game's main: nothing read, nothing written;
   - HOS_KIRBY_FPS=30 or 60 stands over the row (option 1002, asked every call); any other value is no choice.
 
+Past 60 (the row's 120, or its Match frame rate cap at the Frame rate cap row's rate, option 1005), by the lift's hooks:
+
+  - the choice: each row's value gives its rate (Match the cap row's 144, 160, 165, 180, 240 or 1000; a value the rows do
+    not have 60, or the cap row's first), HOS_KIRBY_FPS=120 or one of those rates over both;
+  - at a rate N, after a present: the game's period (or its negative) is 60/N of itself and the step is scaled by 60/N, in
+    the variable step mode alone; any other constant, a null controller and another game's main are left.
+
 Keep speed under 20 FPS, the same way on the step's ceiling:
 
   - on: the ceiling goes from the game's 3.0 to 6.0 and nothing else is written; written again when the game puts its
@@ -28,7 +35,10 @@ Keep speed under 20 FPS, the same way on the step's ceiling:
 
 And the source around it: the present calls it, the renderer answers the options from the rows, the rows are this
 game's and apply in play, each row is locked by its variable at a value that chooses and no other (locked_by, cut and
-compiled), and the FPS counter's target (fps_cap_now, cut and compiled) is 30 with the row or the variable at 30.
+compiled), the Frame rate row's arrows go 30, 60, 120, Match frame rate cap (frame_rate_step, cut and compiled), the
+FPS counter's target (fps_cap_now, cut and compiled) is 30 with the row or the variable at 30 and the rate past 120 (0,
+none, at 1000), and the host is told a cap of 120 or past it the rate (kirby_fps_cap_index), which host/nn_vi.c takes as
+a rate.
 
     python -I tests/test_kirby_fps.py --cxx clang++
 """
@@ -75,8 +85,12 @@ static int logs;
 void hos_log(const char *fmt, ...) { va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); printf("\n"); logs++; }
 static int this_game = 1;
 int kirby_wide_ok(void) { return this_game; }
-static int row, row_speed, asked = -1;
-int rx_option(int id, int otherwise) { (void)otherwise; asked = id; return id == 1003 ? row_speed : row; }
+static int row, row_speed, cap_row, asked = -1;
+int rx_option(int id, int otherwise) {
+    (void)otherwise;
+    asked = id;
+    return id == 1003 ? row_speed : id == 1005 ? cap_row : row;
+}
 long long hos_now_ns(void) { return 0; }
 
 /* SOURCE */
@@ -206,11 +220,13 @@ int main(int argc, char **argv) {
         this_game = 0, reads = 0;
         kirby_fps_apply(1);
         assert(same() && !reads && !logs);
-    } else if (!strcmp(t, "want")) {   /* argv[2]: what the variable chooses, 30, 60 or 0 for the row's */
+    } else if (!strcmp(t, "want")) {   /* argv[2]: what the variable chooses, a rate, or 0 for the row's */
         const int env = atoi(argv[2]);
         for (row = 0; row < 2; row++) {
             asked = -1;
-            assert(kirby_fps_want30() == (env == 30 || (env != 60 && row)));
+            assert(kirby_fps_want30() == (env == 30 || (!env && row)));
+            asked = -1;
+            assert(kirby_fps_choice() == (env ? env : row ? 30 : 60));
             assert(asked == (env ? -1 : 1002));   /* (the row is asked each time, it changes in play; not under the variable) */
         }
         row = 0;
@@ -336,6 +352,50 @@ int main(int argc, char **argv) {
         row = 0;
         kirby_fps_presented();
         assert(same() && !logs);
+    } else if (!strcmp(t, "choice")) {   /* (the rows' rates, no variable) */
+        static const int rates[] = {144, 160, 165, 180, 240, 1000};
+        const int by_row[] = {60, 30, 120};
+        for (row = 0; row < 3; row++) assert(kirby_fps_choice() == by_row[row]);
+        row = 3;
+        for (cap_row = 0; cap_row < 6; cap_row++) {
+            asked = -1;
+            assert(kirby_fps_choice() == rates[cap_row] && asked == 1005);
+        }
+        cap_row = 6;   /* (a value the cap row does not have: its first) */
+        assert(kirby_fps_choice() == 144);
+        cap_row = -1;
+        assert(kirby_fps_choice() == 144);
+        row = 4, cap_row = 4;   /* (and one the Frame rate row does not have: 60) */
+        assert(kirby_fps_choice() == 60);
+        row = 3;   /* (a present at a rate the rows chose: the period follows it) */
+        kirby_fps_presented();
+        assert(same() && kirby_fps_period(OBJ, 16666666) == 16666666ULL * 60 / 240);
+        row = 0;
+        kirby_fps_presented();
+        assert(kirby_fps_period(OBJ, 16666666) == 16666666);
+    } else if (!strcmp(t, "rate")) {   /* argv[2]: the rate HOS_KIRBY_FPS gives this run, past 60 */
+        const int rate = atoi(argv[2]);
+        const uint64_t period = 16666666, negative = (uint64_t)-16666666LL;
+        const uint64_t at = 16666666ULL * 60 / (uint64_t)rate;
+        float s = 3.0f;
+        assert(kirby_fps_period(OBJ, period) == period);   /* (nothing halved before a present) */
+        kirby_fps_step(OBJ, &s);
+        assert(s == 3.0f);
+        kirby_fps_presented();
+        assert(same() && !logs);   /* (the controller itself is not written at 120) */
+        assert(kirby_fps_period(OBJ, period) == at && kirby_fps_period(OBJ, negative) == (uint64_t)-(int64_t)at);
+        assert(rate != 120 || at == 8333333);   /* (120's half, as it was) */
+        assert(kirby_fps_period(OBJ, 12345) == 12345 && kirby_fps_period(0, period) == period);
+        kirby_fps_step(OBJ, &s);
+        assert(s == 3.0f * (60.0f / (float)rate) && (rate != 120 || s == 1.5f));
+        *mode() = 0;   /* (the fixed step modes keep the game's period and step) */
+        s = 1.0f;
+        kirby_fps_step(OBJ, &s);
+        assert(kirby_fps_period(OBJ, period) == period && s == 1.0f);
+        *mode() = 2;
+        this_game = 0;
+        kirby_fps_presented();
+        assert(kirby_fps_period(OBJ, period) == period);
     } else if (!strcmp(t, "want_speed")) {   /* argv[2]: what the variable chooses, 1, 0 or -1 for the row's */
         const int env = atoi(argv[2]);
         for (row_speed = 0; row_speed < 2; row_speed++) {
@@ -351,7 +411,8 @@ int main(int argc, char **argv) {
 }
 '''
 
-# (locked_by as kirby_env_rows.cpp has it: argv[1] the variable's name, its value from the environment)
+# (locked_by as kirby_env_rows.cpp has it: argv[1] the variable's name, its value from the environment; or "step", the
+# Frame rate row's arrows from each value)
 LOCK_FIXTURE = r'''
 #include <cstdio>
 #include <cstdlib>
@@ -359,6 +420,11 @@ LOCK_FIXTURE = r'''
 #include "gpu/vk/compat/inhale_env.h"
 /* SOURCE */
 int main(int, char** argv) {
+    if (!strcmp(argv[1], "step")) {
+        for (int v = 0; v < 4; v++) printf("%d:%d,%d ", v, frame_rate_step(v, 1), frame_rate_step(v, -1));
+        puts("");
+        return 0;
+    }
     const char* text = locked_by(argv[1]);
     puts(text ? text : "free");
     return 0;
@@ -370,23 +436,27 @@ MENU_FIXTURE = r'''
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include "gpu/vk/compat/inhale_env.h"
 #include "gpu/vk/fps_stats.h"
 using namespace mkwvk;
-struct { int fps_cap = 0, kirby_fps = 0; } opts;
+struct { int fps_cap = 0, kirby_fps = 0, kirby_fps_cap = 0; } opts;
 /* SOURCE */
-int main(int, char** argv) {
+int main(int argc, char** argv) {
     opts.kirby_fps = atoi(argv[1]);
-    printf("%d\n", fps_cap_now());
+    opts.fps_cap = argc > 2 ? atoi(argv[2]) : 0;
+    opts.kirby_fps_cap = argc > 3 ? atoi(argv[3]) : 0;
+    printf("%d %d\n", fps_cap_now(), kirby_fps_cap_index(opts.fps_cap));
     return 0;
 }
 '''
 
-CASES = ["row30", "from60", "unset", "loading", "unknown", "ceiling", "other",
+CASES = ["row30", "from60", "unset", "loading", "unknown", "ceiling", "other", "choice",
          "keep", "keep_off", "keep_unset", "keep_loading", "keep_unknown", "keep_foreign", "keep_other", "both",
          "presented"]
 # (HOS_KIRBY_FPS, what it chooses: 30, 60, or 0 for no choice)
-WANT = [(None, 0), ("30", 30), ("60", 60), ("40", 0), ("", 0), ("on", 0)]
+WANT = [(None, 0), ("30", 30), ("60", 60), ("120", 120), ("144", 144), ("160", 160), ("165", 165), ("180", 180),
+        ("240", 240), ("1000", 1000), ("40", 0), ("150", 0), ("999", 0), ("", 0), ("on", 0)]
 # (HOS_KIRBY_KEEP_SPEED, what it chooses: 1, 0, or -1 for no choice)
 WANT_SPEED = [(None, -1), ("1", 1), ("0", 0), ("2", -1), ("-1", -1), ("", -1), ("on", -1)]
 
@@ -396,18 +466,34 @@ def check_source():
     assert "kirby_fps_presented();" in vi, "hos_vi_native_presented no longer calls kirby_fps_presented"
     fps = (ROOT / "host/kirby_fps.c").read_text(encoding="utf-8")
     api = (ROOT / "gpu/vk/vk_api.h").read_text(encoding="utf-8")
-    assert "enum { HOS_OPT_KIRBY_FPS = 1002 };" in api and "enum { HOS_OPT_KIRBY_KEEP_SPEED = 1003 };" in api
+    assert "enum { HOS_OPT_KIRBY_FPS = 1002 };" in api and "enum { HOS_OPT_KIRBY_FPS_CAP = 1005 };" in api
+    assert "enum { HOS_OPT_KIRBY_KEEP_SPEED = 1003 };" in api
+    assert "if (id == HOS_OPT_KIRBY_FPS_CAP) return opts.kirby_fps_cap;" in \
+        (ROOT / "gpu/vk/vk_replay.cpp").read_text(encoding="utf-8"), "the renderer no longer answers the cap option"
+    # (the host's pacing takes a value over 60 as a rate: the cap rows' 160 and 180 are in no list of its)
+    refresh = block((ROOT / "host/nn_vi.c").read_text(encoding="utf-8"), "static void fps_refresh(void) {")
+    assert "fps_of(i == -1 ? 30 : i > 60 ? i : caps[" in refresh, "fps_refresh no longer takes a rate over 60"
     replay = (ROOT / "gpu/vk/vk_replay.cpp").read_text(encoding="utf-8")
     assert "if (id == HOS_OPT_KIRBY_FPS) return opts.kirby_fps;" in replay, "the renderer no longer answers the option"
     assert "if (id == HOS_OPT_KIRBY_KEEP_SPEED) return opts.kirby_keep_speed;" in replay, \
         "the renderer no longer answers the Keep speed option"
-    # (the row: this game's, in play (no restart), locked by the variable at 30 or 60 alone)
+    # (the row: this game's, in play (no restart), locked by the variable at 30, 60 or 120 alone)
     rows = (ROOT / "gpu/vk/menu/kirby_env_rows.cpp").read_text(encoding="utf-8")
     row = between(rows, '.key = "kirby_frame_rate",', 'menu::after("kirby_dynamic_res")')
-    assert ".value = &opts.kirby_fps," in row and '.choices = {"60", "30"},' in row and ".restart" not in row, row
+    assert ".value = &opts.kirby_fps," in row and ".hi = 3," in row, row
+    assert '.choices = {"60", "30", "120", "Match frame rate cap"},' in row and ".step_fn = frame_rate_step" in row, row
+    assert ".restart" not in row, row
+    assert "if (id == HOS_OPT_FPS_CAP) return menu_fps_cap_index();" in replay, "the host's cap no longer follows the 120"
     assert 'locked_by("HOS_KIRBY_FPS")' in row and "Applies at once." in row, row
+    # (Frame rate cap: under Match alone, in play, locked by the Frame rate's variable)
+    row = between(rows, '.key = "kirby_frame_rate_cap",', 'menu::after("kirby_frame_rate")')
+    assert ".value = &opts.kirby_fps_cap," in row and ".hi = 5," in row and ".restart" not in row, row
+    assert '.choices = {"144", "160", "165", "180", "240", "1000 (unlocked)"},' in row, row
+    assert ".shown = [] { return opts.kirby_fps == 3; }," in row and 'locked_by("HOS_KIRBY_FPS")' in row, row
+    assert "constexpr int kFpsCaps[] = {144, 160, 165, 180, 240, 1000};" in rows
+    assert "static const int kirby_fps_caps[] = {144, 160, 165, 180, 240, 1000};" in fps
     # (Keep speed under 20 FPS: a toggle, off unless chosen, in play, locked by the variable at 0 or 1 alone)
-    row = between(rows, '.key = "kirby_keep_speed",', 'menu::after("kirby_frame_rate")')
+    row = between(rows, '.key = "kirby_keep_speed",', 'menu::after("kirby_frame_rate_cap")')
     assert ".value = &opts.kirby_keep_speed," in row and ".kind = menu::Kind::Toggle," in row, row
     assert ".restart" not in row and ".preset_exempt = true," in row, row
     assert 'locked_by("HOS_KIRBY_KEEP_SPEED")' in row and "Applies at once." in row, row
@@ -415,6 +501,10 @@ def check_source():
         "Keep speed under 20 FPS is off unless a player turns it on"
     menu = (ROOT / "gpu/vk/vk_menu.cpp").read_text(encoding="utf-8")
     shown = block(menu, "bool kirby_row(const Row& r) {")
+    assert "r.value == &opts.kirby_fps_cap" in shown, "kirby_row: the Frame rate cap row must hide while the other game runs"
+    # (the bridge's option set: the value asked, not the arrow's neighbour of the value shown (1, 30, from 2 went to 60))
+    assert "} else if (want != *r.value && r.value == &opts.kirby_fps) {\n        set_row(r, want, 0);" in menu, \
+        "the bridge sets the Frame rate row by an arrow's step, which is not its numbers' order"
     assert "r.value == &opts.kirby_fps" in shown and "r.value == &opts.kirby_keep_speed" in shown, \
         "kirby_row: the Frame rate and Keep speed rows must hide while the other game runs"
     return fps, menu, rows
@@ -429,7 +519,14 @@ def main():
         between(fps, "#define KIRBY_FPS_HOLDER", "\n"),
         block(fps, "static uint64_t kirby_fps_controller(void) {"),
         block(fps, "void kirby_fps_apply(int want30) {"),
+        between(fps, "static const int kirby_fps_caps[]", "\n"),
+        between(fps, "enum { KIRBY_FPS_CAPS", "\n"),
+        block(fps, "int kirby_fps_choice(void) {"),
         block(fps, "int kirby_fps_want30(void) {"),
+        between(fps, "static volatile int kirby_fps_rate;", "\n"),
+        between(fps, "#define KIRBY_FPS_PERIOD_NS", "\n"),
+        block(fps, "uint64_t kirby_fps_period(uint64_t controller, uint64_t game) {"),
+        block(fps, "void kirby_fps_step(uint64_t controller, void *s0) {"),
         between(fps, "#define KIRBY_FPS_TOP", "\n"),
         block(fps, "void kirby_fps_keep_speed(int want) {"),
         block(fps, "int kirby_fps_want_speed(void) {"),
@@ -440,7 +537,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         test = Path(tmp) / "test.c"
         test.write_text(FIXTURE.replace(
-            "/* SOURCE */", "enum { HOS_OPT_KIRBY_FPS = 1002, HOS_OPT_KIRBY_KEEP_SPEED = 1003 };\n" + cut),
+            "/* SOURCE */", "enum { HOS_OPT_KIRBY_FPS = 1002, HOS_OPT_KIRBY_KEEP_SPEED = 1003, HOS_OPT_KIRBY_FPS_CAP = 1005 };\n" + cut),
             encoding="utf-8")
         exe = Path(tmp) / "test"
         subprocess.run([args.cxx, "-std=c11", "-Wall", "-Werror", "-I", str(ROOT), "-x", "c", str(test), "-o", str(exe)],
@@ -452,27 +549,50 @@ def main():
             env = dict(clean) if value is None else dict(clean, HOS_KIRBY_FPS=value)
             out = subprocess.run([str(exe), "want", str(chosen)], capture_output=True, text=True, env=env)
             assert out.returncode == 0 and out.stdout.rstrip().endswith("ok"), (value, out.stdout, out.stderr)
+        for rate in ("120", "144", "160", "165", "180", "240", "1000"):
+            out = subprocess.run([str(exe), "rate", rate], capture_output=True, text=True, env=dict(clean, HOS_KIRBY_FPS=rate))
+            assert out.returncode == 0 and out.stdout.rstrip().endswith("ok"), ("rate", rate, out.stdout, out.stderr)
         for value, chosen in WANT_SPEED:
             env = dict(clean) if value is None else dict(clean, HOS_KIRBY_KEEP_SPEED=value)
             out = subprocess.run([str(exe), "want_speed", str(chosen)], capture_output=True, text=True, env=env)
             assert out.returncode == 0 and out.stdout.rstrip().endswith("ok"), (value, out.stdout, out.stderr)
         # (the FPS counter's target: 30 with the row or the variable at 30, the variable's 60 over the row's 30)
         test = Path(tmp) / "menu.cpp"
-        test.write_text(MENU_FIXTURE.replace("/* SOURCE */", block(menu, "int fps_cap_now() {")), encoding="utf-8")
+        test.write_text(MENU_FIXTURE.replace("/* SOURCE */", block(menu, "int kirby_fps_rate() {") + "\n" +
+                                             block(menu, "int kirby_fps_cap_index(int cap_index) {") + "\n" +
+                                             block(menu, "int fps_cap_now() {")), encoding="utf-8")
         exe = Path(tmp) / "menu"
         subprocess.run([args.cxx, "-std=c++20", "-Wall", "-Werror", "-I", str(ROOT), str(test), "-o", str(exe)], check=True)
-        for value, row, cap in [(None, 0, 60), (None, 1, 30), ("30", 0, 30), ("60", 1, 60), ("40", 1, 30), ("40", 0, 60)]:
+        # (and the cap row's index the host is told: 2, its 120, while the game draws 120 over the console's 60, index 0;
+        # past 120 the rate, over any cap row, and the counter's target the rate, none (0) at 1000)
+        for value, row, cap_row, cap, index, kcap in [
+                (None, 3, 0, 144, 144, 0), (None, 3, 0, 160, 160, 1), (None, 3, 4, 180, 180, 3), (None, 3, 6, 0, 1000, 5),
+                (None, 3, 0, 144, 144, 9), ("165", 0, 0, 165, 165, 0), ("1000", 1, 2, 0, 1000, 0), ("60", 3, 0, 60, 0, 2),
+                ("30", 3, 0, 30, 0, 2), ("120", 3, 0, 120, 2, 4)] + [c + (0,) for c in [
+                (None, 0, 0, 60, 0), (None, 1, 0, 30, 0), ("30", 0, 0, 30, 0), ("60", 1, 0, 60, 0), ("40", 1, 0, 30, 0),
+                ("40", 0, 0, 60, 0), (None, 2, 0, 120, 2), ("120", 0, 0, 120, 2), ("120", 1, 0, 120, 2), ("60", 2, 0, 60, 0),
+                ("30", 2, 0, 30, 0), (None, 2, 4, 165, 4), (None, 1, 3, 30, 3), (None, 0, 3, 144, 3)]]:
             env = dict(clean) if value is None else dict(clean, HOS_KIRBY_FPS=value)
             env.pop("HOS_FPS_MAX", None)
-            out = subprocess.run([str(exe), str(row)], capture_output=True, text=True, env=env)
-            assert out.returncode == 0 and out.stdout.strip() == str(cap), (value, row, cap, out.stdout, out.stderr)
+            out = subprocess.run([str(exe), str(row), str(cap_row), str(kcap)], capture_output=True, text=True, env=env)
+            assert out.returncode == 0 and out.stdout.split() == [str(cap), str(index)], \
+                (value, row, cap_row, kcap, out.stdout, out.stderr)
+        # (HOS_FPS_MAX over this game's rates: the counter's target is the variable's, the host reads it before the option)
+        out = subprocess.run([str(exe), "3", "0", "4"], capture_output=True, text=True, env=dict(clean, HOS_FPS_MAX="90"))
+        assert out.returncode == 0 and out.stdout.split() == ["90", "240"], out.stdout
         # (each row is locked by its variable at a value that chooses, and free at any other and without it)
         test = Path(tmp) / "lock.cpp"
-        test.write_text(LOCK_FIXTURE.replace("/* SOURCE */", block(rows, "const char* locked_by(const char* name) {")),
+        test.write_text(LOCK_FIXTURE.replace("/* SOURCE */", between(rows, "constexpr int kFpsCaps[]", "\n") + "\n" +
+                                             block(rows, "int frame_rate_step(int now, int dir) {") + "\n" +
+                                             block(rows, "const char* locked_by(const char* name) {")),
                         encoding="utf-8")
         exe = Path(tmp) / "lock"
         subprocess.run([args.cxx, "-std=c++20", "-Wall", "-Werror", "-I", str(ROOT), str(test), "-o", str(exe)], check=True)
-        for name, values in [("HOS_KIRBY_FPS", {None: 0, "30": 1, "60": 1, "40": 0, "0": 0, "": 0, "on": 0}),
+        # (the arrows: 30, 60, 120, Match frame rate cap, round at the ends; the values as saved, 1 30, 0 60, 2 120, 3 Match)
+        out = subprocess.run([str(exe), "step"], capture_output=True, text=True, env=clean)
+        assert out.returncode == 0 and out.stdout.split() == ["0:2,1", "1:0,3", "2:3,0", "3:1,2"], out.stdout
+        for name, values in [("HOS_KIRBY_FPS", {None: 0, "30": 1, "60": 1, "120": 1, "144": 1, "160": 1, "165": 1, "180": 1,
+                                                "240": 1, "1000": 1, "40": 0, "150": 0, "0": 0, "": 0, "on": 0}),
                              ("HOS_KIRBY_KEEP_SPEED", {None: 0, "1": 1, "0": 1, "2": 0, "-1": 0, "": 0, "on": 0})]:
             for value, locked in values.items():
                 env = dict(clean) if value is None else dict(clean, **{name: value})

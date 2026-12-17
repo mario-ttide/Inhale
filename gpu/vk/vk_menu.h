@@ -60,7 +60,8 @@ struct Options {
     int kirby_dynres = 0;   // Dynamic resolution: 1 the game's steps under load (HOS_DYNAMIC_RES over it)
     int centre_front = 1;   // Centre in front speakers: 1 a 5.1 mix's centre also to the front pair (HOS_AUDIO_CENTRE over it)
     int queue_order = 1;    // Graphics queue order: 1 the game's, 0 arrival (HOS_KIRBY_QUEUE_ORDER over it)
-    int kirby_fps = 0;   // (inhale) Frame rate: 0 60, 1 30 at the game's speed (HOS_OPT_KIRBY_FPS, host/kirby_fps.c; HOS_KIRBY_FPS over it)
+    int kirby_fps = 0;   // (inhale) Frame rate: 0 60, 1 30 at the game's speed, 2 120 at the game's speed, 3 Match frame rate cap (HOS_OPT_KIRBY_FPS, host/kirby_fps.c; HOS_KIRBY_FPS over it)
+    int kirby_fps_cap = 0;   // (inhale) Frame rate cap, under Match: 0 144, 1 160, 2 165, 3 180, 4 240, 5 1000 unlocked (HOS_OPT_KIRBY_FPS_CAP; HOS_KIRBY_FPS over it)
     int kirby_keep_speed = 0;   // (inhale) Keep speed under 20 FPS: 1 the step's ceiling at 6 (HOS_OPT_KIRBY_KEEP_SPEED, host/kirby_fps.c; HOS_KIRBY_KEEP_SPEED over it)
     int pad_per_player = 0;   // (inhale) One controller per player: 1 each its own Npad (HOS_OPT_PAD_PER_PLAYER, host/kirby_npad.c)
     int grass_distance = 0;   // short blades: 0 the game's, 1 2x, 2 3x, 3 4x (RX_VK_GRASS_DISTANCE over it)
@@ -201,6 +202,7 @@ bool output_preview_answer(bool keep);
 uint64_t output_preview_take_rebuilt_size();
 void menu_tick();             // (each frame shown: the keys, while the game's window has the focus)
 bool menu_is_open();
+int menu_fps_cap_index();   // (inhale) the Game frame rate cap row's index for the host: its 120 while this game's Frame rate is 120, past that the rate
 int menu_grass_distance();   // renderer's atomic snapshot of the live row
 /// (longshot) The game's scene tone mapped by PsychoV35: HDR set to Native on an HDR display, and the Tone mapper row so
 bool scene_tonemap_on();

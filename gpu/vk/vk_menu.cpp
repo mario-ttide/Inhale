@@ -956,7 +956,7 @@ bool is_oot_row(const Row& r) {
 // (inhale) the rows made for this game: hidden only while the other game runs (oot_game 1)
 bool kirby_row(const Row& r) {
     return r.value == &opts.dof || r.value == &opts.scene_size || r.value == &opts.kirby_dynres ||
-           r.value == &opts.centre_front || r.value == &opts.queue_order || r.value == &opts.kirby_fps ||
+           r.value == &opts.centre_front || r.value == &opts.queue_order || r.value == &opts.kirby_fps || r.value == &opts.kirby_fps_cap ||
            r.value == &opts.kirby_keep_speed;
 }
 // (inhale: upstream's, gone from here with the row (menu/pipeline_list.cpp): row_shown hides the row by it)
@@ -1830,10 +1830,31 @@ bool fps_vram_over = false;                    // (the VRAM line in red: past wh
 /// the row in play), or the display's refresh with V-Sync On and no frame generation when that is slower; 0 for none (Uncapped
 /// without V-Sync)
 /// The frame rate cap in effect: HOS_FPS_MAX's over the Game frame rate cap row's
+/// (inhale) This game's Frame rate rows as a rate, HOS_KIRBY_FPS over them (host/kirby_fps.c kirby_fps_choice's rules): 30, 60,
+/// 120, or under Match frame rate cap its Frame rate cap row's 144, 160, 165, 180, 240 or 1000 (unlocked)
+int kirby_fps_rate() {
+    static const int caps[] = {144, 160, 165, 180, 240, 1000};
+    static const int env = env_int("HOS_KIRBY_FPS", 0);
+    if (env == 30 || env == 60 || env == 120 || std::find(std::begin(caps), std::end(caps), env) != std::end(caps)) return env;
+    if (opts.kirby_fps == 3)   // (a cap value the row does not have: its first, as the host)
+        return caps[opts.kirby_fps_cap >= 0 && opts.kirby_fps_cap < (int)std::size(caps) ? opts.kirby_fps_cap : 0];
+    return opts.kirby_fps == 1 ? 30 : opts.kirby_fps == 2 ? 120 : 60;
+}
+/// (inhale) The Game frame rate cap row's index as the host is told it (HOS_OPT_FPS_CAP, host/nn_vi.c fps_refresh): 2, its
+/// 120, while this game runs at 120 and the cap row is at the console's 60, so the host's pacing lets the game's 8.3 ms
+/// frames through (host/kirby_fps.c); past 120 the rate itself, which fps_refresh takes as a rate, over the cap row; the
+/// row's own index otherwise
+int kirby_fps_cap_index(int cap_index) {
+    const int rate = kirby_fps_rate();
+    if (rate > 120) return rate;
+    return cap_index == 0 && rate == 120 ? 2 : cap_index;
+}
 int fps_cap_now() {
     static const int env_max = getenv("HOS_FPS_MAX") ? std::max(1, atoi(getenv("HOS_FPS_MAX"))) : 0;
-    static const int kirby_env = env_int("HOS_KIRBY_FPS", 0);   // (inhale) the Frame rate row's 30, HOS_KIRBY_FPS over it:
-    if (kirby_env == 30 || (kirby_env != 60 && opts.kirby_fps)) return 30;   // (inhale) the game draws 30 (host/kirby_fps.c)
+    const int kirby = kirby_fps_rate();   // (inhale) this game's Frame rate rows (host/kirby_fps.c):
+    if (kirby == 30) return 30;   // (inhale) the game draws 30
+    if (kirby == 120 && opts.fps_cap == 0 && !env_max) return 120;   // (inhale) and 120, the host's pacing raised with it (kirby_fps_cap_index)
+    if (kirby > 120 && !env_max) return kirby >= 1000 ? 0 : kirby;   // (inhale) past 120 the rate, 1000 unlocked (kirby_fps_cap_index)
     return fps_stats::cap_rate(opts.fps_cap, env_max);
 }
 double fps_target_ms() {
@@ -4551,6 +4572,7 @@ bool menu_is_open() { return open_now.load(std::memory_order_relaxed); }
 int menu_grass_distance() { return grass_distance_now.load(std::memory_order_relaxed); }
 double menu_target_ms() { return fps_target_ms(); }   // (the performance summary's: perf_report.cpp)
 int menu_fps_cap() { return fps_cap_now(); }          // (likewise: its fps_cap label)
+int menu_fps_cap_index() { return kirby_fps_cap_index(opts.fps_cap); }   // (inhale) the cap row's index as the host is told it (vk_replay.cpp)
 bool scene_tonemap_on() { return dev.hdr && opts.hdr == 2 && opts.hdr_tonemap == 1; }
 // (the tools off on the Debug tab: flight, the free camera and heart protection put away; -1, heart protection never set, is the
 // host's own HOS_OOT_PROTECT_HEARTS)
@@ -4958,6 +4980,8 @@ int menu_setting_set(const char* key, int value, MkwVkSetting* out) {
             return -2;
         }
         save();
+    } else if (want != *r.value && r.value == &opts.kirby_fps) {
+        set_row(r, want, 0);   // (inhale) the value as asked: the Frame rate's arrows go 30, 60, 120, Match, not by its numbers (kirby_env_rows.cpp)
     } else if (want != *r.value) {
         // (Frame generation: the value as asked, dir 0, not an arrow's step from the value shown (set_row: DLSS FG's top))
         set_row(r, want, r.value == &opts.framegen ? 0 : want > *r.value ? 1 : -1);

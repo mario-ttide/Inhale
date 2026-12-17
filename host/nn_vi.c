@@ -180,7 +180,8 @@ static void fps_refresh(void) {
         }
     }
     const int i = env ? 0 : rx_option(HOS_OPT_FPS_CAP, start);
-    const int row = env ? env : fps_of(i == -1 ? 30 : caps[i >= 0 && i < CAPS ? i : 0]);
+    /* (inhale) a value over 60 is a rate, not an index: this game's Frame rate cap rows (gpu/vk/vk_menu.cpp kirby_fps_cap_index) */
+    const int row = env ? env : fps_of(i == -1 ? 30 : i > 60 ? i : caps[i >= 0 && i < CAPS ? i : 0]);
     int v = row;
     /* (issue #73: while a movie's player is updating, pace at FPS_MOVIE even at the console's cap: its pictures come one
        per update and the updates follow the frame loop, so a 60 fps loop undersupplies a 59.95-picture-second movie.

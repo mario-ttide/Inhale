@@ -3,8 +3,9 @@
 // (HOS_AUDIO_CENTRE) after the Speaker layout, Graphics queue order (HOS_KIRBY_QUEUE_ORDER) on the Debug tab. The host
 // reads each once, the variable over the row's line (host/kirby_option.h, host/kirby_res.c), so each applies after a
 // restart, and a row whose variable is set is locked. vk_menu.cpp's row_shown hides them while the other game runs
-// (kirby_row). And Frame rate (HOS_KIRBY_FPS, 30 or 60) after Dynamic resolution: the host asks for it every present
-// (HOS_OPT_KIRBY_FPS, host/kirby_fps.c), so that one applies in play. Keep speed under 20 FPS (HOS_KIRBY_KEEP_SPEED,
+// (kirby_row). And Frame rate (HOS_KIRBY_FPS, 30, 60, 120 or a rate of Frame rate cap's) after Dynamic resolution, and its
+// Frame rate cap under Match frame rate cap: the host asks for them every present (HOS_OPT_KIRBY_FPS, HOS_OPT_KIRBY_FPS_CAP,
+// host/kirby_fps.c), so they apply in play. Keep speed under 20 FPS (HOS_KIRBY_KEEP_SPEED,
 // 1 or 0) after it, the same way (HOS_OPT_KIRBY_KEEP_SPEED).
 #include "menu_module.h"
 #include "../compat/inhale_env.h"   // (env_int)
@@ -15,11 +16,24 @@
 namespace mkwvk {
 
 namespace {
+/// The Frame rate cap row's rates by its value (host/kirby_fps.c kirby_fps_caps, vk_menu.cpp kirby_fps_rate: the same)
+constexpr int kFpsCaps[] = {144, 160, 165, 180, 240, 1000};
+/// The Frame rate row's arrows in the order shown, 30, 60, 120, Match frame rate cap, its values kept as they were saved
+/// before Match (0 60, 1 30, 2 120): round at the ends, as a row of choices goes
+int frame_rate_step(int now, int dir) {
+    static const int order[] = {1, 0, 2, 3};
+    int at = 0;
+    for (int i = 0; i < 4; i++)
+        if (order[i] == now) at = i;
+    return order[(at + (dir < 0 ? 3 : 1)) % 4];
+}
 const char* locked_by(const char* name) {
     // (as the host reads them: an on/off switch is set when it is there at all, the height when it is a number)
-    if (!strcmp(name, "HOS_KIRBY_FPS")) {   // (a choice only at 30 or 60, as host/kirby_fps.c reads it)
+    if (!strcmp(name, "HOS_KIRBY_FPS")) {   // (a choice only at 30, 60, 120 or a cap of kFpsCaps, as host/kirby_fps.c reads it)
         const int fps = env_int(name, 0);
-        return fps == 30 || fps == 60
+        bool cap = false;
+        for (const int c : kFpsCaps) cap = cap || fps == c;
+        return fps == 30 || fps == 60 || fps == 120 || cap
                    ? "Set by HOS_KIRBY_FPS (inhale_env.txt or the environment): remove that line to choose here."
                    : nullptr;
     }
@@ -68,12 +82,26 @@ MENU_MODULE(kirby_env_rows) {
               .label = "Frame rate",
               .help = "60 is the game's. 30 draws half the frames at the same game speed, for a graphics card that holds "
                       "30 but swings under 60. On a card that stays under 30 it is slower than 60: leave it at 60 there. "
-                      "Applies at once.",
+                      "120 draws twice the frames at the same game speed, for a screen of 120 Hz or more. Match frame rate "
+                      "cap runs at the Frame rate cap below it, also at the same game speed. Applies at once.",
               .value = &opts.kirby_fps,
-              .lo = 0, .hi = 1,
-              .choices = {"60", "30"},
+              .lo = 0, .hi = 3,
+              .choices = {"60", "30", "120", "Match frame rate cap"},
               .preset_exempt = true,
-              .locked = [] { return locked_by("HOS_KIRBY_FPS"); }}, menu::after("kirby_dynamic_res"))
+              .locked = [] { return locked_by("HOS_KIRBY_FPS"); },
+              .step_fn = frame_rate_step}, menu::after("kirby_dynamic_res"))
+        .row({.key = "kirby_frame_rate_cap",
+              .label = "Frame rate cap",
+              .help = "The frame rate Match frame rate cap runs at, for a screen of that refresh rate or more. 1000 is "
+                      "unlocked: as fast as the PC can, still at the game's speed; with V-Sync on, the screen's refresh "
+                      "rate is the limit. Past 120 it is new: if something moves too fast or too slow, go back to 60 and "
+                      "report it. Applies at once.",
+              .value = &opts.kirby_fps_cap,
+              .lo = 0, .hi = 5,
+              .choices = {"144", "160", "165", "180", "240", "1000 (unlocked)"},
+              .preset_exempt = true,
+              .shown = [] { return opts.kirby_fps == 3; },
+              .locked = [] { return locked_by("HOS_KIRBY_FPS"); }}, menu::after("kirby_frame_rate"))
         .row({.key = "kirby_keep_speed",
               .label = "Keep speed under 20 FPS",
               .help = "Off is the game's: under 20 frames a second it goes into slow motion. On keeps the game's speed "
@@ -83,7 +111,7 @@ MENU_MODULE(kirby_env_rows) {
               .value = &opts.kirby_keep_speed,
               .lo = 0, .hi = 1,
               .preset_exempt = true,
-              .locked = [] { return locked_by("HOS_KIRBY_KEEP_SPEED"); }}, menu::after("kirby_frame_rate"));
+              .locked = [] { return locked_by("HOS_KIRBY_KEEP_SPEED"); }}, menu::after("kirby_frame_rate_cap"));
     menu::tab("audio")
         .row({.key = "centre_to_front",
               .label = "Centre in front speakers",

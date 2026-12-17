@@ -3689,3 +3689,96 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-16: a frame rate of 120
+
+Asked for: a 120 FPS choice (issue #22's 144 Hz reporter asked for the same). Built: Graphics, **Frame rate**, now 60, 30
+or 120 (`opts.kirby_fps` 2, `HOS_KIRBY_FPS=120` over it), in play.
+
+**What it does.** The main loop's period (16 666 666 ns) is written into twelve mov/movk pairs in `f_806737e0`
+(main+0x659288 to main+0x659dd4: eight of the period, four of its negative, in the step's computation for each mode
+and in the end-of-frame wait). `nx2/kirby_fps.py` puts C after each pair's movk that hands the register to
+`kirby_fps_period` (`host/kirby_fps.c`): half the period while the choice is 120 and the controller (x19 at every site)
+is in mode 2, else the game's. C after `scvtf s0, w8` at main+0x659374 (mode 2's step from the count of periods, at
+least 1) halves the step on the same condition, so the step stays in 60ths: 0.5 a frame at 120, 1.0 for a frame of
+two 120ths. The choice is latched once a present (`kirby_fps_half`) so a frame's period and step agree. The fixed step
+modes (the opening movie, loads) keep 60.
+
+The host's pacing must let 120 through: the renderer answers the Game frame rate cap option (`HOS_OPT_FPS_CAP`) with
+index 2, its 120, while Frame rate is 120 and the cap row is at the console's 60 (`kirby_fps_cap_index`,
+`gpu/vk/vk_menu.cpp`, one `(inhale)` line in `vk_replay.cpp`); the FPS counter's target is 120 then (`fps_cap_now`).
+A cap row the player set above 60 is left as it is. A hook in `fps_refresh` itself was tried first and taken out: three
+of upstream's checks compile `fps_refresh` alone (`test_frame_carry_cap60`, `test_frame_rate_cap_30`,
+`test_pacing_policy`). Without the host's 120 (`HOS_FPS_MAX=60`) the game's period is halved but the host holds 60, the
+step comes back to 1.0, and the game runs at 60 at its speed (measured).
+
+**Measured** (RTX 5090, headless):
+
+- `HOS_FPS_LOG=1`: 120.0 presents a second, step 0.500, the controller's speed 1.000; 60 unchanged. The row changed in
+  play by the bridge, 120, 60, 30, 120, 60, 12 s each: 120.0, 60.0, 29-43 (the window holds the change), 120.0, 60.0
+  presents a second, speed 0.996 to 1.005.
+- `work/wallcmp.sh` (the seed save, File 1 continued, 22 s of wall time, then a walk through the beach and the forest
+  into the cave written to `HOS_INPUT_LIVE`, which holds on the wall clock, and a shot every 2 s for 40 s): 120 against
+  60, 0.8 to 7.4 of 255 per shot; two runs at 60, 0.3 to 7.2. The same scene at every shot. In the last ten shots (Kirby
+  standing) the 60 runs differ only at the spinning coin (0.3); 120 is 4 to 7 off with faint edges over the whole
+  picture: a sub-pixel difference in where the walk ended (motion summed in half steps), not a wrong speed.
+- **A trap in measuring:** the control bridge's `sequence --hos` turns seconds and milliseconds into frames at 60
+  (`host/control.c` input_script), and `HOS_INPUT_FRAME_CLOCK=1` counts 60ths in presents: both play input at twice the
+  speed at 120. A first comparison made that way had Kirby stop at the forest's slope (his stick was let go after 3 s of
+  a 6 s hold) and was taken for a physics fault; with the wall clock he walks into the cave as at 60. Compare frame rates
+  with `HOS_INPUT_LIVE` or `HOS_INPUT_SCRIPT` without the frame clock, and align runs by wall time (`sleep`), not by a
+  count of presents.
+- Static checks of what a step of 0.5 could break: the 30 places that read the step inline (the holder at
+  main+0x2c19c68's page, `+0x6c`) have no float-to-integer conversion or round-down in the 40 instructions after the
+  read, so no counter takes `(int)0.5 = 0` there. Of the 46 places that build 1/60 (`0x3c888889`), 17 have a read of the
+  step nearby and 29 do not; nine of those 29 (main+0x6b7a40 to 0x6b7c70) are the script machine's conversions of a
+  value in frames to milliseconds or seconds, not a step a frame. The 30 FPS row (step 2.0, issue #26) already showed
+  that play follows the step.
+
+**Not checked:** sound against picture in a cutscene at 120 (issue #26 checked it at 30); bosses, mouthful modes, and
+timers that may count frames (an invincibility blink, a charge) one by one; frame generation over 120; a 120 Hz display
+by eye.
+
+Tests: `nx2/test_kirby_fps.py` (the words, the hooks, another build or code left out); `tests/test_kirby_fps.py`
+cuts `kirby_fps_choice`, `kirby_fps_period` and `kirby_fps_step` (case `half`, under `HOS_KIRBY_FPS=120`), the row's
+three choices and lock, and `kirby_fps_cap_index` with `fps_cap_now` (the host's index and the counter's target).
+`tests/run_all.py`: 712 passed, 18 failed, the 18 all on the list that fails without this change.
+
+### 2026-12-17: frame rates past 120
+
+Asked for: 30, 60, 120 and Match frame rate cap in that order on Graphics, **Frame rate**, and under Match a **Frame
+rate cap** row of 144, 160, 165, 180, 240 and 1000 (unlocked). Built as asked: `opts.kirby_fps` 3 is Match (its saved
+values stay 0 60, 1 30, 2 120, so a player's file keeps its choice; `frame_rate_step` walks the arrows in the order
+shown), and `opts.kirby_fps_cap` (`kirby_frame_rate_cap=`, `HOS_OPT_KIRBY_FPS_CAP` 1005) is the index of the rate,
+shown only under Match. `HOS_KIRBY_FPS` takes any of the rates too and locks both rows.
+
+**The same two levers at any rate.** 120's half (above) is 60/N: `kirby_fps_period` gives the game's period times
+60/N (an integer division: 6 944 444 ns at 144, a third of a nanosecond short of 1/144 s, as the game's own 16 666 666
+is two thirds short of 1/60), and `kirby_fps_step` scales the step by 60/N. `kirby_fps_half` became `kirby_fps_rate`
+(0 at the game's own), latched once a present as before. Nothing in the game needs the rate to divide 60 or 30: the
+step is a float from there on, and the 30 inline readers do not round it (above). The game averages the step over its
+last frames and holds it to its ceiling `+0x34` after `scvtf` (main+0x6594bc to 0x6594d8, read for this), so the
+ceiling stays 3.0 sixtieths, 50 ms, at any rate, and Keep speed under 20 FPS's 6.0 likewise.
+
+**1000 is unlocked by the same means:** a period of 1 ms, so the count of periods a frame is its time in milliseconds
+(at least 1), the step 0.06 of a sixtieth a millisecond. The host paces it as upstream's Uncapped (`FPS_UNCAPPED`, the
+pacing's 1 ms), and V-Sync On holds it to the display.
+
+**The host's pacing.** `fps_refresh` knows the cap row's list (60, 90, 120, 144, 165, 240, uncapped) by index, without
+160 or 180. One `(inhale)` line there takes a value over 60 as a rate (`i > 60 ? i : caps[...]`; the indexes are 0 to 6
+and -1, so nothing upstream sends is read otherwise), and `kirby_fps_cap_index` answers past 120 with the rate itself,
+over whatever the Game frame rate cap row says: Match names its own cap. 120 keeps its index 2, over the cap row at 60
+alone, as before. `HOS_FPS_MAX` still stands over everything, read by the host before the option. The FPS counter's
+target (`fps_cap_now`) is the rate, none at 1000, as Uncapped's. `vk_menu.cpp kirby_fps_rate` reads the rows as
+`host/kirby_fps.c kirby_fps_choice` does (a value a row does not have: 60, or the cap row's first), and the test
+compiles both against the same cases.
+
+**The risk** is what it was at 120, larger: anything that moves by a fixed amount a frame and not by the step runs
+N/60 times fast, 2.4 at 144, 2.75 at 165, 4 at 240; unlocked, at a speed that changes with the frame rate. Nothing was
+seen at 120 in a player's play, the best evidence there is little of it. The 29 places that build 1/60 with no read
+of the step near them (above) are where to look first.
+
+Tests: `tests/test_kirby_fps.py` cases `choice` (every row value and its rate, the option asked), `rate` under
+`HOS_KIRBY_FPS` 120 to 1000 (period and step at 60/N; 120's 8 333 333 and 1.5 as they were), the arrows' order, the
+lock at every rate, the host's index and the counter's target with the cap rows and `HOS_FPS_MAX`, and the host line
+that takes a rate. `tests/test_pacing_policy.py` (upstream's) cuts `kirby_fps_rate` with `fps_cap_now`, marked.
