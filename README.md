@@ -188,10 +188,18 @@ Kirby or an enemy passes through a wall or a floor, or a timer runs wrong, turn 
 (after a restart) and report what you see. It hands the game's graphics work to your PC in the order of v0.2.0
 and before, in which the crystal covering of the Star-Crossed World stages vanishes for single frames.
 
-**Sound on 5.1.** The game's own sound engine mixes in stereo, whatever the speakers: with the Speaker layout on 5.1
-the sound still comes out in stereo, so that Windows or your receiver can spread it over the other speakers. Up to
-v0.7.0 it went to a 5.1 output on the front pair alone. **Audio, Centre in front speakers** (and
-`HOS_AUDIO_CENTRE`) only acts on a 5.1 mix, so it has nothing to do in this game.
+**Sound on 5.1.** With **Audio, Speaker layout** on 5.1 (or on Auto with 5.1 speakers, or `HOS_AUDIO_CHANNELS=6`)
+the game plays its own surround mix: its sound engine mixes in surround, and sounds behind the camera, ambience and
+reverb come from the rear pair. The game folded that mix down to stereo itself; it no longer does with 5.1 speakers.
+The game itself never used the centre or the LFE, and now uses both. A sound is panned over the three front speakers:
+Kirby's own sounds, the menus' and anything straight ahead come from the centre speaker. The music and the
+ambience stay on the left and right. Sound effects also send their bass (below 120 Hz) to the LFE. The game's
+effects (its reverb) keep their own mix. `HOS_KIRBY_CENTRE=0`..`100` (100 unless set) sets how far the front goes onto
+the centre speaker (0: the game's left and right only); `HOS_KIRBY_LFE=0`..`100` (50 unless set) is the LFE send (0:
+none). Up to v0.8.2 5.1 played stereo (from v0.7.0, for Windows or a receiver to spread) or, before that, the stereo
+on the front pair alone. **Audio, Centre in front speakers** (and `HOS_AUDIO_CENTRE`) also plays the centre from the
+front pair. On real 5.1 speakers, turn it off: on, the sounds in the middle come from all three front speakers and
+are 3 dB louder.
 
 Each of these four rows has an environment variable too, which wins over the row for that run and locks it:
 `HOS_DYNAMIC_RES=1`, `HOS_SCENE_HEIGHT=<lines>`, `HOS_KIRBY_QUEUE_ORDER=0`, `HOS_AUDIO_CENTRE=0`. Up to v0.5.1 three

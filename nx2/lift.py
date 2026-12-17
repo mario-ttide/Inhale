@@ -214,6 +214,8 @@ def main():
             kirby_far.install(img, mod["base"], mod.get("build_id", ""))
             import kirby_wide   # (inhale) the cameras at the screen's ratio: nx2/kirby_wide.py
             kirby_wide.install(L, img, mod["base"], mod.get("build_id", ""))
+            import kirby_surround   # (inhale) 5.1 from the sound engine's own surround mix: nx2/kirby_surround.py
+            kirby_surround.install(L, img, mod["base"], mod.get("build_id", ""))
     discover.discover(L, img_dir, chunks.file_jobs(), max_insns=a.max_func)
     if a64_lift.local_regs() or a64_lift.local_flags():   # (C spliced after an instruction reads and writes the context)
         print("locals: %d functions with spliced code kept in the context" % local_regs.keep_spliced(L))
