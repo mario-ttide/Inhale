@@ -75,6 +75,7 @@ static int logs;
 void hos_log(const char *fmt, ...) { va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); printf("\n"); logs++; }
 static int this_game = 1;
 int kirby_wide_ok(void) { return this_game; }
+void kirby_lod_model_presented(void) {}   /* (host/kirby_lod_model.c: tests/test_kirby_lod_model_row.py) */
 static int row, row_speed, asked = -1;
 int rx_option(int id, int otherwise) { (void)otherwise; asked = id; return id == 1003 ? row_speed : row; }
 long long hos_now_ns(void) { return 0; }

@@ -44,6 +44,7 @@ FROZEN = {   # (a key: the value its row saves, as players' files hold them)
     "kirby_queue_order": "&opts.queue_order",    # (inhale: the same, host/kirby_queue.c)
     "kirby_frame_rate": "&opts.kirby_fps",       # (inhale: the same, asked every present by host/kirby_fps.c)
     "kirby_keep_speed": "&opts.kirby_keep_speed",   # (inhale: Keep speed under 20 FPS, the same)
+    "kirby_full_detail_models": "&opts.kirby_full_lod",   # (inhale: Full detail models, asked every present by host/kirby_lod_model.c)
     "pad_per_player": "&opts.pad_per_player",   # (inhale: One controller per player, gpu/vk/menu/kirby_coop.cpp)
     "drift_correction": "&opts.input_replay_sync",
     "descriptor_reuse": "&opts.descriptor_reuse",

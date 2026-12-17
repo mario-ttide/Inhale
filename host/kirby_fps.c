@@ -131,5 +131,6 @@ void kirby_fps_presented(void) {
     if (log < 0) log = env_on("HOS_FPS_LOG");
     kirby_fps_keep_speed(kirby_fps_want_speed());
     kirby_fps_apply(kirby_fps_want30());
+    { void kirby_lod_model_presented(void); kirby_lod_model_presented(); }   /* (the Full detail models row: host/kirby_lod_model.c) */
     if (log) kirby_fps_log();
 }

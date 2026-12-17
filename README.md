@@ -184,6 +184,12 @@ under 30 either. It applies at once; `HOS_KIRBY_KEEP_SPEED=1` (or `0`) chooses f
 The game then moves further in one frame than its makers allowed for, and that was tried in two short walks only: if
 Kirby or an enemy passes through a wall or a floor, or a timer runs wrong, turn the row off and report it.
 
+**Full detail models.** Far away, the game draws most of its models (plants, trees, rocks, enemies) with a coarser copy
+of about half their triangles, so a model changes shape as you come near it. **Graphics, Full detail models** (off
+unless you turn it on) draws every model at full detail at any distance. The difference is small: the coarse copies
+were made to look alike from afar. In a walk on the first stage the game used them for 130 to 380 draws a frame. It
+applies at once; `HOS_KIRBY_LOD_MODEL=1` (or `0`) chooses for that run and locks the row.
+
 **If the picture goes wrong where an older version drew it right**, set **Debug, Graphics queue order** to Arrival
 (after a restart) and report what you see. It hands the game's graphics work to your PC in the order of v0.2.0
 and before, in which the crystal covering of the Star-Crossed World stages vanishes for single frames.

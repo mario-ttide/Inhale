@@ -3689,3 +3689,37 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-17: Full detail models
+
+The Graphics tab's **Full detail models** row (`nx2/kirby_lod_model.py`, `host/kirby_lod_model.c`) draws every model
+with its full mesh at any distance.
+
+**The data.** Each shape of a model (BFRES v9, FSHP, 0x60 bytes) holds its mesh array at +0x18 (0x38 bytes a mesh,
+the index count at +0x2c) and the mesh count in the byte at +0x5b. Across the 4,644 model files under `gfx/`, 31,001
+shapes have one mesh, 12,538 have two and none has more. 2,857 files (9.9 GB of the 16.9 unpacked) have at least one
+two-mesh shape. Mesh 1 is over the same vertex buffer with fewer indices: 5,758 shapes have between 0.45 and 0.55 of
+mesh 0's, and 3,094 have the same count (the makers left the copy whole). So mesh 1 is a coarser level of detail.
+
+**The choice.** The game's scripts (`basil/App.bin`) hold `G3d.LodParam` (UseLod, LodThreshold to LodThresholdThird,
+DistFadeType, MeshIndex), and the native code has no names, so the hooks are where the mesh is read. The FRES magic
+is loaded in three places (main+0x59f06c and after: the loader). Of the 83 reads of byte +0x5b, two compute a mesh
+index from a level and multiply it by 0x38:
+
+| Place | Code | What it is |
+| --- | --- | --- |
+| main+0x5ae814 | `csel w10, w4, w11, gt` (w11 = count - 1) | a shape's draw, a virtual function (vtable at 0x82bb85c8, +0x60) |
+| main+0x82e854 | `csel w8, w8, w10, lt` (w10 = count - 1) | the instanced draw (main+0x82e500): its seven buckets, 0 to 3 by distance, 4 the third level again, 5 and 6 other passes |
+
+C after each csel sets the register to 0 while the row is on. The level is left in every other place: the bucket's
+count of instances, its pass.
+
+**Measured** (`HOS_KIRBY_LOD_MODEL_LOG=1`, the verify walk on the first stage, a frame's draws averaged over 300
+presents). The shape's draw: 0 to 6 a frame, none at mesh 1. The instanced draw: 167 to 613 a frame, 133 to 383 of
+them at mesh 1. With the row on, the shots differ from the game's in 10 to 3,197 pixels (out of 921,600, a channel
+over 24) at the edge of the view. A throwaway build that set the coarsest mesh at both places differed in up to
+33,280, with the near plants visibly simpler, so the hook does choose the mesh.
+
+**Not done.** The cost was not measured: on the walk's frames the extra triangles are a small part of the work. The
+script's thresholds (LodThreshold) are left as they are, so a model still fades or is culled where the game says
+(the Draw distance row's distances, docs above).
