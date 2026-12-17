@@ -24,16 +24,19 @@ DRIVER = r'''#include <atomic>
 #include <cstddef>
 #include <cstdio>
 #include <string>
+#include "gpu/vk/kirby_guess.h"   // (inhale: predict_at_start, the Expanded pipeline guesser row's rule in both start paths)
 static int fails;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); fails++; } } while (0)
 static std::string calls;
 static bool is_update, stopped;
+static bool prepares = true, complete = true;   // (inhale: prepare_run's answer; a prediction finished before)
 typedef void (*Progress)(size_t, size_t);
 static bool prepare_is_update() { return is_update; }
 static void prepare_guess(size_t* g) { g[0] = g[1] = g[2] = 0; }
-static bool prepare_run(Progress, bool) { calls += "prepare "; return true; }
+static bool prepare_run(Progress, bool) { calls += "prepare "; return prepares; }
 static bool predict_pending() { return false; }
 static bool compile_all() { return true; }   // (Compile shaders on All: the prediction is not left out)
+static bool predicted_complete() { return complete; }
 static bool prepare_stopped() { return stopped; }
 static void predict_run(Progress) { calls += "predict "; }
 static void state_list_run() { calls += "state_list "; }
@@ -75,6 +78,14 @@ int main() {
     }
     const std::string s = run(screen, true, true);
     CHECK(s.find("state_list") == std::string::npos && s.find("precompile") == std::string::npos);
+    // (inhale) a prepared folder (prepare_run makes nothing) on All: the prediction once, while none has finished
+    for (auto f : {screen, console}) {
+        prepares = false, complete = false;
+        CHECK(run(f, false, false).find("predict ") != std::string::npos);
+        complete = true;
+        CHECK(run(f, false, false).find("predict ") == std::string::npos);
+        prepares = true;
+    }
     return fails ? 1 : 0;
 }
 '''
@@ -100,7 +111,7 @@ def main():
         cpp, exe = Path(tmp) / "sequence.cpp", Path(tmp) / "sequence.exe"
         cpp.write_text(code, encoding="utf-8")
         subprocess.run([a.cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",
-                        str(cpp), "-o", str(exe)], check=True)
+                        "-I", str(ROOT), str(cpp), "-o", str(exe)], check=True)   # (inhale: -I, kirby_guess.h)
         r = subprocess.run([str(exe)], capture_output=True, text=True)
         if r.returncode:
             raise SystemExit("FAIL: the preparing screen's steps and the console start's differ:\n" + r.stdout + r.stderr)

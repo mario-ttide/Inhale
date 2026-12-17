@@ -3689,3 +3689,108 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-16: Distant animation, a choice in play
+
+- Asked: an option to animate distant enemies and objects at the full frame rate, as the Switch 2 build's "60fps -
+  Full" patch (1.1.0, the same build id `395fc326`) does: one word, `main+0x8e215c` `b.pl` to `b` (to `0x8e21a0`), at
+  the listed offset (its `offset_shift 0x100` is not added, as for the Switch 1 patch above). That branch is the third
+  distance step's, which `nx2/kirby_far.py` had left the game's.
+- What level 3 does: the dispatch sets the animation's `+0x19a7`; the per-frame step at `main+0x646500` moves it to
+  `+0x19a8` and keeps the time only when the skip came from levels 1 and 2 (`+0x19a6`, set from `+0x19a5`), and
+  `main+0x645710` skips the update while either is set. So levels 1 and 2 catch up in steps of 2 and 4 frames, and
+  level 3 holds the animation still (its time is dropped).
+- The change: the three word edits became C after the four distance compares (`main+0x8e2158`, `0x8e217c`,
+  `0x8e219c`, `0x8e21f0`), each clearing N when `kirby_far_reach` (host/kirby_far.c) reaches its step: the branch then
+  goes the game's own "not past this step" way. Reach 1 is exactly the three edits and the default; 2 also skips the
+  third step; 0 is the game's. The Graphics tab's Distant animation row sets it, read every present
+  (`HOS_OPT_KIRBY_FAR` 1004, the existing option callback); `HOS_KIRBY_FAR` stands over it. C after the level's store
+  (`main+0x8e2314`) counts the levels for `HOS_KIRBY_FAR_LOG=1`. The sort function now keeps the guest context
+  (`keep_spliced`: `main+0x8e1dc0`, 12 functions with spliced code, 11 before).
+- Measured, headless, the first stage's walk (`work/cpu_far.sh`, levels a frame over 300 presents): at 0, up to 6.7
+  objects at level 1, 17.8 at level 2 and 16 at level 3; at 1, none at level 1 and still 6 to 16 at level 3; at 2, none
+  at level 3, the ones in view at level 0 and the others at level 2 (outside the view; the visibility test is the
+  game's). The process's CPU seconds between presents 1800 and 3000 (20 s at 60): 2.09 before the change, 1.73, 2.36
+  and 1.97 at 0, 1 and 2, and 2.06 and 1.96 again at 1 and 2: no difference past the noise.
+- Not seen on screen: in the walk's still frames (presents 4300-4359) the two objects in view that leave level 3 at 2
+  change no pixel more often than at 1. The levels say what changes; a stage with far enemies in view is where to look.
+- Tests: `nx2/test_kirby_far.py` (the hooks, and the branch each compare feeds), `tests/test_kirby_far_row.py` (the
+  choice, the variable over the row, the log, the row and its lock).
+
+### 2026-12-16: the expanded pipeline guesser, a row for the next start
+
+- Asked after the stutter fixes (#58, #59): pipelines a session still built in play. One 14-minute session (the Game
+  folder's log): 249 pipelines built in play, 65 compiled and 184 from the driver's cache, 2.8 s of draws waiting,
+  behind its 434, 272 and 205 ms frames. All 249 were noted (22,166 notes at its start, 22,415 after), so the next start
+  builds them from the caches: what is left is the first meeting of a pipeline. 174 of them were of 95 programs no note
+  named; 75 of programs and targets already noted, with other draw state.
+- The prediction measured (`work/gpred_prediction_log.txt`): a copy of the game folder with the 22,166 notes of before
+  that session, `--prepare-shaders --compile-shaders all`, the program cache of the Claude app's own shader store
+  (86,623 program keys; the player's had 86,725). 559,830 predicted, 370,752 built, in 554 s on 16 threads (RTX 5090).
+  Of the 249, 57 have a key in its `.predicted_keys`: 57 of the 174 of programs no note named, none of the 75. Keeping
+  them ready at a create call instead of in the driver's cache alone (load at create) would be about ten predicted
+  pipelines for each noted one: not done.
+- The row: **Graphics, Expanded pipeline guesser** (`opts.kirby_guess`, key `kirby_pipeline_guesser`, off). On, it makes
+  upstream's Compile shaders All for the next start (`vk_draw.cpp` `compile_level_all`), under `RX_VK_COMPILE_SHADERS`
+  and the build's `compile_shaders=1`, which lock it. A start ran the prediction only after a preparation of the
+  programs (or one left unfinished), so in a prepared folder All did nothing; now a start with no finished prediction
+  (`predicted_complete`) runs one, as the `--prepare-shaders` run already did (`kirby_guess.h` `predict_at_start`, both
+  start paths in `vk_main.cpp`). Off, `compile_all` removes the prediction's files as before, so on again runs it again.
+- The 75 of known programs: 58 are the same Vulkan pipeline as a noted one. `key_inputs` holds all 16 attributes' words
+  and stream divisors and each target's blend, where the pipeline takes only the loaded attributes, their streams and
+  the blending targets' blend (`build_graphics`). The notes come to at most 10,414 distinct pipelines of 22,415. Left as
+  it is for now: a key change moves every note's key (`note_key_check` passes them over, and play would build them again
+  once).
+
+### 2026-12-16: a guesser that guesses less
+
+- Asked: make the guesser better at guessing pipelines the game will draw. Upstream's (`vk_predict.cpp`) gave every kept
+  program variant no note names every vertex layout its vertex module was noted with times every target set its fragment
+  module was noted with: 559,830 guesses, 370,752 built in 564 s on an RTX 5090 (16 threads), more than NVIDIA's 1 GB
+  default cache holds. Now `predict_pipelines` hands the variants it read to `kirby_guesser.h` (glue
+  `kirby_guesser.cpp`) and returns its guesses; upstream's code below the call is kept as it is.
+- How it was scored (`work/pred_lab.py`, `work/pred_v3.py`, not in the tree): the kept variants dumped from a fresh
+  preparation (86,444, with the shipped state list), the notes read in their order, and a pipeline key worked out of a
+  note's fields that matched all 21,142 notes it could check. A guess made from the notes up to a point is scored
+  against the notes play made after it: those new to the driver (no earlier note is the same Vulkan pipeline) and of a
+  variant the preparation keeps. The notes from 13,194 to 22,124 and the last 163 have 32-bit float depth
+  (`D32_SFLOAT_S8_UINT`, 9,101 in all): runs on the integrated AMD GPU, whose verify walks use the Game folder
+  (`work/walk.sh`), drew the game's 24-bit targets as their twins (`image_format_of`). They are no play on the RTX 5090
+  and are not scored.
+- Where the hits are: a variant is drawn in play in few of its modules' layouts, and the shares tell which. Three
+  changes:
+  - a layout is what the pipeline bakes in (`vertex_class`): the topology's class, each read input's format, offset and
+    stream or zeros, each used stream's rate. Upstream's classes held strides, exact topologies, unused inputs and
+    unused streams' divisors, and 40 % of its built pipelines were one Vulkan pipeline with another;
+  - each layout and target set weighed by its share of the module's noted variants; pairs below 0.03 left out;
+  - a noted variant gets a target set that at least 10 % (and 3) of the variants with one of its own were also drawn
+    into. Play drawing a known program into new targets was most of what the notes after 13,000 hold, and upstream never
+    guessed it; the rules cost 1,300 to 4,100 guesses and hit at about 3 %, against 0.1 % for the rest.
+  - Depth as the device has it: a 32-bit twin of a noted 24-bit target set is left out on a GPU that has 24-bit depth
+    (on the notes of today, 6 sets and 18,000 guesses), and on one without the 24-bit sets are taken as their twins.
+- Scored (hits: pipelines new to the driver that a guess is the same Vulkan pipeline as):
+
+  | guessed from | scored on | upstream built, hits | now built, hits |
+  | --- | --- | --- | --- |
+  | the shipped list (10,174 notes) | the next 3,020 notes, play on the 5090 | 228,194; 248 of 807 | 83,856; 263 |
+  | 11,600 notes | the next 1,594 | 250,242; 155 of 428 | 85,433; 207 |
+  | 22,166 notes | the 249 of one 14-minute session | 370,261; 67 of 84 | 92,685; 67 |
+
+  The 739, 503 and 81 pipelines of variants the preparation does not keep (programs first met in play) no pipeline guess
+  can reach. A harder test, the verify walk's route: its 984 pipelines recorded in a scratch copy of the game folder
+  with no notes, their 414 variants taken out of the shipped list, and both guessers run on what is left: upstream
+  216,724 built, 313 of the 512 new to the driver; now 86,946, 309. A threshold of 0.01 gets the 313 with 112,513 and
+  0.005 gets 315 with 115,775: the pipelines between 0.03 and 0.005 are used at 0.02 %, against 0.36 % for those kept,
+  and on the three windows above they hit nothing. Kept at 0.03. In the game (a scratch copy of the game folder, today's
+  22,578 notes, a driver cache of its own through `__GL_SHADER_DISK_CACHE_PATH`, which NVIDIA's Windows driver follows):
+  90,177 guessed, 90,177 built, in 165.6 s (2.3 s deciding, against 10.3), the driver's cache 910 MB with the 21,142
+  noted ones; the C++ makes the same guesses as the lab.
+- The key by which play looks its new pipelines up in the predicted keys (`baked_key`): `pipeline_key` mixes every read
+  input's word and every stream's divisor, so the guess's own key differs from play's where an input reads zeros or a
+  stream is unused (6 of the 67 hits above by `pipeline_key`). Both sides now list it by `baked_key`, which leaves out
+  what is in no pipeline and keeps what is dynamic out as `pipeline_key` does: "predicted pipelines met in play" counts
+  what the guess put in the driver's cache. The predicted keys' stamp holds the guesser's (`kStamp`): a guess of other
+  rules runs again.
+- Tests: `tests/test_kirby_guesser.py` (the layouts, the weights and threshold, the signature fallback, the types, the
+  depth twins, the rules, the order, `baked_key`, and the hooks in `vk_predict.cpp` and `vk_draw.cpp`); it fails with
+  the threshold at 0, without the twin rule, with unused streams in a layout, and with zero-read inputs told apart.

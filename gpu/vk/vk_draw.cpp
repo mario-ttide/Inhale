@@ -51,6 +51,8 @@
 #include "page_table_census.h"
 #include "flat_map.h"
 #include "vk_menu.h"          // (opts.anisotropy: the Anisotropic filtering row; resolution_scale)
+#include "kirby_guess.h"      // (inhale: the Expanded pipeline guesser row, compile_level_all)
+#include "kirby_guesser.h"    // (inhale: the guesses' keys, baked_key)
 #include "grass_distance.h"
 #include "upscaler_rows.h"    // (upscale_lod_bias: which upscalers draw the 3D smaller)
 #include "dlss_actor.h"
@@ -3291,7 +3293,7 @@ PipeEntry* graphics_pipeline(const Program& p, const NvnState& s, const Targets&
     use_counters.pipes_new++, census.play_pipes_new++;
     // (new to the notes and one the preparation predicted: only the prediction put it in a cache. Counted once made, by how)
     const bool fresh = !own_key && pipeline_note(key, p, s, at, topo, color_types);   // (inhale: an own key holds an address)
-    const bool predicted = fresh && predicted_key(key);
+    const bool predicted = fresh && predicted_key(kirby_guess::baked_key(key_inputs(p, s, at, topo)));   // (inhale: kirby_guesser.h)
     static const bool sync = env_on("RX_VK_SYNC_PIPELINES");
     if (sync) {
         if (program_cache_complete_graphics(p)) e->pipeline = build_graphics(p, s, at, topo);
@@ -12157,6 +12159,9 @@ bool compile_level_all() {
                 fclose(f);
             }
         }
+        // (inhale) the Expanded pipeline guesser row, under the variable and the build's All (kirby_guess.h)
+        if (kirby_guess::row_turns_on(getenv("RX_VK_COMPILE_SHADERS") != nullptr, v == 1, opts.kirby_guess))
+            v = 1, why = "Expanded pipeline guesser, in the settings";
         if (v) {
             logf("vk: Compile shaders: All (%s): the predicted pipelines are built too", why);
         } else {
@@ -12310,7 +12315,7 @@ void predict_run(void (*progress)(size_t done, size_t total)) {
                         const VkPipeline pl = build_graphics(p, n->s, at, topo);
                         pre->graphics_begun = true;
                         if (first.owns_lock()) first.unlock();
-                        if (pl) vkDestroyPipeline(dev.device, pl, nullptr), pre->made++, made_keys.push_back(pipeline_key(p, n->s, at, topo));
+                        if (pl) vkDestroyPipeline(dev.device, pl, nullptr), pre->made++, made_keys.push_back(kirby_guess::baked_key(key_inputs(p, n->s, at, topo)));   // (inhale)
                         pre->done++, counted++;   // (each pipeline as it finishes: the stall check below sees a slow program move)
                     }
             });
@@ -12418,7 +12423,7 @@ void predicted_keys_write(std::vector<uint64_t> keys) {
     keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
     const std::string path = predicted_keys_path();
     if (FILE* f = fopen(path.c_str(), "wb")) {
-        const uint64_t head[2] = {program_cache_stamp(), keys.size()};
+        const uint64_t head[2] = {program_cache_stamp() ^ kirby_guess::kStamp, keys.size()};   // (inhale: the guesser's rules too)
         const bool ok = fwrite(head, 8, 2, f) == 2 && fwrite(keys.data(), 8, keys.size(), f) == keys.size();
         if (fclose(f) != 0 || !ok) remove(path.c_str());
     }
@@ -12428,7 +12433,7 @@ bool predicted_keys_read(std::vector<uint64_t>& keys) {
     bool ok = false;
     if (FILE* f = fopen(predicted_keys_path().c_str(), "rb")) {
         uint64_t head[2]{};
-        if (fread(head, 8, 2, f) == 2 && pipelines_stamp_ok(head[0]) && head[1] <= (64u << 20) &&
+        if (fread(head, 8, 2, f) == 2 && pipelines_stamp_ok(head[0] ^ kirby_guess::kStamp) && head[1] <= (64u << 20) &&   // (inhale)
             fseek(f, 0, SEEK_END) == 0 && ftell(f) == 16 + (long)head[1] * 8 && fseek(f, 16, SEEK_SET) == 0) {
             keys.resize((size_t)head[1]);
             ok = fread(keys.data(), 8, keys.size(), f) == keys.size();
