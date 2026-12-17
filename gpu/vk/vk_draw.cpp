@@ -4387,6 +4387,32 @@ UbSnap* ub_snap_slot(uint64_t addr, uint64_t n, uint64_t view, bool& hit) {
     }
     return nullptr;
 }
+/// (inhale) Stereoscopic 3D's second eye: the recording's patched copies of the uniform ranges that hold the camera, as
+/// ub_snap_slot keeps the snapshot's (a table of their own: a patched copy is not the range's bytes)
+struct StereoUb {
+    uint64_t addr = 0, n = 0, view = 0, epoch = 0, at = 0;
+    VkBuffer buf = VK_NULL_HANDLE;
+};
+constexpr size_t kStereoUbs = 1024;
+TLS_OBJECT(stereo_ubs, std::vector<StereoUb>)
+StereoUb* stereo_ub_slot(uint64_t addr, uint64_t n, uint64_t view, bool& hit) {
+    hit = false;
+    if (!cur) return nullptr;
+    std::vector<StereoUb>& ubs = stereo_ubs();
+    if (ubs.empty()) ubs.resize(kStereoUbs);
+    uint64_t h = (addr ^ n * 0x9E3779B97F4A7C15ull) * 0xBF58476D1CE4E5B9ull;
+    h ^= h >> 31;
+    const uint64_t epoch = cur->ub_snap_epoch;
+    for (size_t i = 0; i < 16; i++) {
+        StereoUb& e = ubs[(h + i) & (kStereoUbs - 1)];
+        if (e.epoch != epoch) return &e;
+        if (e.addr == addr && e.n == n) {
+            hit = e.view == view;
+            return &e;
+        }
+    }
+    return nullptr;
+}
 void ub_snap_count(bool hit, uint64_t n) {
     static thread_local int64_t asked, given, saved;
     asked++;
@@ -4520,16 +4546,30 @@ VkDescriptorBufferInfo uniform_range(const NvnState& s, const Stage& st, uint32_
         const uint64_t n = std::min<uint64_t>(std::min<uint64_t>(want, u.size ? std::max<uint64_t>(u.size, 16) : want),
                                               dev.props.limits.maxUniformBufferRange);
         // (inhale) stereoscopic 3D's second eye: a buffer that holds the scene camera, copied with the second eye's camera in it
-        // (kirby_stereo.h). A copy of its own every time: an overlay's copy may be shared, and patched twice it would move twice
+        // (kirby_stereo.h). A copy of its own: an overlay's copy may be shared, and patched twice it would move twice
         // (room first, for the copy and the overlay's: stream_reserve(n, align) twice over)
+        // A range no update of the stream overlays is the same bytes at every binding of it in the recording (as submitted,
+        // with the same captures in view): its patched copy is made once a recording and given to its later bindings
+        // (stereo_ub_slot). Made at every binding, and searched for the camera where it was copied (the stream's mapping), it
+        // cost a binding 23 us: the second eye's descriptors took 22 ms of a frame in Downtown Grassland, which fell to 30 FPS
         if (kirby_stereo::second_eye() && kirby_stereo::wants_patch(u.addr, n) && stream_reserve(n, align) &&
             stream_reserve(2 * n, align)) {
+            const uint64_t over = ub_overlay(u.addr, n, cur->mapped, stream_alloc, align);
+            const uint64_t view = over == UINT64_MAX ? memory_capture_view() : 0;
+            bool hit = false;
+            StereoUb* memo = over == UINT64_MAX ? stereo_ub_slot(u.addr, n, view, hit) : nullptr;
+            if (hit) return {memo->buf, memo->at, n};
             const uint64_t at = stream_alloc(n, align);
             if (at == UINT64_MAX) return bi;
-            const uint64_t over = ub_overlay(u.addr, n, cur->mapped, stream_alloc, align);
-            if (over != UINT64_MAX) std::memcpy(cur->mapped + at, cur->mapped + over, n);
-            else if (!memory_read_as_submitted(u.addr, cur->mapped + at, n)) std::memset(cur->mapped + at, 0, n);
-            kirby_stereo::patch_ubo(cur->mapped + at, n);
+            // (searched and patched in the thread's own memory, then written to the stream once: the stream's mapping may be
+            // write-combined, where every word the search reads is a read across the bus: 175 us for a block of 0x250 bytes)
+            static thread_local std::vector<uint8_t> tmp;
+            tmp.resize(n);
+            if (over != UINT64_MAX) std::memcpy(tmp.data(), cur->mapped + over, n);
+            else if (!memory_read_as_submitted(u.addr, tmp.data(), n)) std::memset(tmp.data(), 0, n);
+            kirby_stereo::patch_ubo(tmp.data(), n);
+            std::memcpy(cur->mapped + at, tmp.data(), n);
+            if (memo) *memo = {u.addr, n, view, cur->ub_snap_epoch, at, cur->stream};
             return {cur->stream, at, n};
         }
         {   // (the Grass distance row: grass_reach)

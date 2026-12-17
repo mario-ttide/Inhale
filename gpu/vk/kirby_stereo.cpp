@@ -53,6 +53,7 @@ Camera cam_frame;    // (the one the second eye of this frame uses: taken at the
 enum Kind { kP, kV, kVP, kIP, kIV, kIVP, kPos, kKinds };
 struct Templates {
     float from[kKinds][16], to[kKinds][16];
+    float tol[kKinds][4];   // (near_rows' tolerance of each row: made with the templates, not at every word of a search)
     int rows[kKinds];
     bool on = false;
 } tm;
@@ -125,18 +126,21 @@ bool make_templates(const Camera& c) {
     // (the camera's position alone, three words: the view block's +0x1d0, the 0x120 block's +0x70)
     for (int i = 0; i < 3; i++) tm.from[kPos][i] = (float)IV[i][3], tm.to[kPos][i] = (float)IVb[i][3];
     tm.rows[kPos] = 0;
+    for (int k = 0; k < kPos; k++)
+        for (int i = 0; i < tm.rows[k]; i++) {
+            float big = 1e-3f;
+            for (int j = 0; j < 4; j++) big = std::max(big, std::abs(tm.from[k][i * 4 + j]));
+            tm.tol[k][i] = big * 2e-3f;
+        }
     return true;
 }
 
-/// Whether the 4-word rows at w are the template's within a tolerance (the game's float products and inverses against ours)
-bool near_rows(const float* w, const float* t, int rows) {
-    for (int i = 0; i < rows; i++) {
-        float big = 1e-3f;
-        for (int j = 0; j < 4; j++) big = std::max(big, std::abs(t[i * 4 + j]));
-        const float tol = big * 2e-3f;
+/// Whether the 4-word rows at w are the template's within each row's tolerance, tol (the game's float products and inverses
+/// against ours: 0.2% of the row's largest word, make_templates)
+bool near_rows(const float* w, const float* t, const float* tol, int rows) {
+    for (int i = 0; i < rows; i++)
         for (int j = 0; j < 4; j++)
-            if (!(std::abs(w[i * 4 + j] - t[i * 4 + j]) <= tol)) return false;
-    }
+            if (!(std::abs(w[i * 4 + j] - t[i * 4 + j]) <= tol[i])) return false;
     return true;
 }
 
@@ -159,7 +163,7 @@ int scan(uint8_t* data, uint64_t n, bool apply) {
         for (int k = 0; k < kPos; k++) {
             const int rows = tm.rows[k];
             if (at + rows * 4 > words) continue;
-            if (!near_rows(w + at, tm.from[k], rows)) continue;
+            if (!near_rows(w + at, tm.from[k], tm.tol[k], rows)) continue;
             // (the view's rows and the inverse view's share most of their first column: their fourth, the translation, tells them
             // apart)
             found++;

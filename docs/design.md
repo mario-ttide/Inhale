@@ -4009,3 +4009,32 @@ Windows changed its audio output; the same run again did not, and no other did. 
 growth, the note and the widening).
 **Not checked:** a target placed more than 4 GB into the pool (the first stage reaches 2.5 GB of it; the allocators
 read as 64-bit, but no run went there), the game's other pools past 4 GB (none is).
+### 2026-12-16: 30 FPS in levels with stereoscopic 3D, the second eye's camera copies
+
+**What was seen.** Downtown Grassland at 30 to 35 frames a second with the CPU and GPU both under 20% busy (LeiaSR, 3840
+x 2160, RTX 5090). The log's replay times said where: `draw 24.31, descriptors 22.00` ms a frame at about 3000 draws
+(both eyes), the GPU 4 ms. One thread, the replay's, was the frame; the game waited on it (`nvn: GPU waits`).
+
+**Measured.** `RX_VK_PROF_FINE=1` on the headless walk (side by side, the same replay): descriptors 6.0 ms a frame at
+870 draws with 3D, 0.19 ms at 435 without. Split by eye (a throwaway timer), all of it was the second eye's: 5.1 ms in
+the uniform buffers (`FT_UBO`), and its storage buffers and textures 20 times slower than the first eye's (the caches
+thrashed). The camera's patch path (`stereo_frame` -> `uniform_range`) ran 190 times a frame at 23 us each: every
+binding of a range that holds the camera was read again, copied into the stream and searched there for the camera
+(`patch_ubo` -> `scan`). Of 190 bindings only 11 were of a range not seen before in the recording, and those 11 still
+took 1.9 ms: 175 us for a block of 0x250 bytes, because the search read the stream's mapping, which is write-combined
+(every word a read across the bus).
+
+**Fixed.** `vk_draw.cpp`: a recording's patched copy of a range is kept (`stereo_ub_slot`, a table like
+`ub_snap_slot`'s: by address and size, the captures in view, the recording's `ub_snap_epoch`) and given to its later
+bindings; a range an update of the stream overlays is still copied at every binding, as its bytes may differ. The
+copy is read and patched in the thread's own memory and written to the stream once. `kirby_stereo.cpp`: each template
+row's tolerance is made with the templates (`tm.tol`), not at every word of a search. Descriptors 6.03 -> 0.38 ms a frame,
+the replay's draws 6.8 -> 1.1 ms; through the walk's dense stretch (3200 draws with both eyes) 45 to 52 frames a second
+-> 60. Pictures: the runs before agree with each other, the runs after with each other (0.5% of pixels, the walk's own
+noise); between them the game is at another moment from the level on (the slow frames before were longer steps of
+the game's variable step), both eyes right in both.
+- Tests: `tests/test_stereo_ub_copies.py` cuts the second eye's branch and `stereo_ub_slot` and counts reads and patches:
+  on the source before, a range bound 5 times was read and patched 5 times, in the stream's mapping.
+- **Checked on a display:** a player's Samsung Odyssey 3D with LeiaSR, much faster everywhere. **Not checked:** frame
+  rates measured on it (its eyes' copy is still waited for on the CPU each frame, `recording_wait`, which this does not
+  change), other stages one by one.
