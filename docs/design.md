@@ -3689,3 +3689,54 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-17: Draw distance
+
+Asked for: an option for a longer LoD distance (issue #7's "higher LOD", left as leads in "issue #7, shadow
+resolution"). Built: the Graphics tab's **Draw distance** (`kirby_draw_distance=`, `opts.kirby_lod`, option 1006,
+`HOS_KIRBY_LOD=0..3` over it): the game's, 2x, 4x, 8x. `host/kirby_lod.c`, called from `nn_fs.c`'s OpenFile.
+
+**What the game culls by distance.** Not the code: the game's native code has no LOD names past the GPU's sampler
+LOD and PhysX's hair; its scene logic is basil script (`basil/ScnCommon.bin`: `Scn.Step.Rendering.LodCullingController`,
+`GetFadeStartDistance`, `GetCullingStartDistance`, `_isCullingDistanceChanged`), and the numbers are stage data. Each
+stage step's `ubin/Step/Map/<area>/<stage>/<step>/Attr_Attr.bin.cmp` (314 in the data title) is a u32, the size
+unpacked, then an LZ4 frame (independent 64 KB blocks, no checksums) of a YAML XBIN: "XBIN" at 0, "YAML" at 0x18, the
+entry count at 0x28, then a pair of self-relative u32 per entry at 0x2c + 8 i, the key (u32 length, bytes) at the first
+word's place plus it and the value (u32 type: 1 int, 3 float, 4 bool, 5 string; the value 8 bytes in) at the second's
+plus it. Among its 50 keys:
+
+| key | most stages | range |
+|---|---|---|
+| IsUseLodCulling | 0 (295 of 314) | 1 in 19: Wmap, EstoryWmap, Arena Step05, DlcArena Step02, Level1/Stage1 Step02, Level7/Stage1 Step05..07, DlcLevel8/Stage1 Step03 and 05, ... |
+| ActorFadeStartDistance, ActorCullingStartDistance | 80, 90 | 60 to 450 |
+| DecorFadeStartDistance, DecorCullingStartDistance | 165, 175 | 60 to 185 |
+| IsEnableFarDistCulling, FarDistCullingDist, FarDistFadeRangeMin/Max | (23 files have them, 6 on) | 200 to 500, DLC stages |
+
+`DistToCarryoverLv1`, `DistCarryoverLv1ToLv2` and `DistCarryoverLv2ToSkip` (40, 60, 60) are not draw distances. The
+per-object `UseLodCulling`, `IsNotUseLodCulling` and `_ownerUseLodCulling` in the actor and decor parameter files say
+which objects the controller may cull. `UseLodModel` and `EffectLodLv` were not followed here. The game does swap models by
+distance: most models carry a coarser second mesh, chosen in native code ("Full detail models", #67).
+
+**Measured** on the verify walk (Level0/Stage1, `IsUseLodCulling` 0), with each stage file served by `HOS_FS_OVERLAY`
+from copies made by a script (`work/lodov*`): the four distances x4 (`work/walks/lod_x4`) and x1/8 (`lod_small`)
+changed nothing but animation phase against `lod_base`; `IsUseLodCulling` forced to 1 with x1/8 (`lod_on_small`):
+from present 1200 on, trees, rocks, plants, the coins and the item bud past about 11 and 22 units are gone and the
+sky shows through the jungle. So the four are the culling distances, and only stages that turn the controller on use
+them: most of the game draws everything already, and the option changes those 19 areas and the far land of 6.
+
+**The change.** At OpenFile for a read, a guest path ending `/Attr_Attr.bin.cmp` with the row past 0: the host file
+(after mods and the overlay) is unpacked (an LZ4 block decoder of its own, ~30 lines), the four floats multiplied, and
+the far cull's three where the map has them; the file is written to `cache/lod/<fnv64 of the guest path>_x<scale>.cmp`
+as the frame's own header, the bytes in stored blocks (high bit of the block size) and the end mark, and the open goes
+there. The game's decoder takes stored blocks (`nx2/kirby_prompts.py` serves its archives so). Written once a run per
+file and scale. A frame with checksums, a dictionary or content checksum, a map not of this shape, or one of the four
+not a float leaves the file the game's and is logged once. Powers of two keep the scaled floats exact. Each served
+file is logged with its distances (`kirby lod: ...: characters fade at ..., drawn to ...`). The row is read at each
+open, so a change applies at the next area load; it does not restart the game.
+
+**Not done.** No measurement in an area that culls (the walk does not reach one): the cost of 8x in the world map is
+not known. Fog still hides the far distance in many areas, so the gain is where the view is clear.
+
+`tests/test_kirby_lod.py`: the rewrite on stage maps made by the test with its own LZ4 encoder (one and two blocks,
+the far keys present and absent), nine files it must leave, the OpenFile call's place, the row, the
+lock and the ini key.

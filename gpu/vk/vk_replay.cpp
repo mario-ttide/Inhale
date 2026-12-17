@@ -8352,6 +8352,7 @@ void fill_replay_table(MkwVkRenderer& t) {
         if (id == HOS_OPT_PAD_PER_PLAYER) return opts.pad_per_player;   // (inhale) host/kirby_npad.c
         if (id == HOS_OPT_KIRBY_FPS) return opts.kirby_fps;   // (inhale) host/kirby_fps.c
         if (id == HOS_OPT_KIRBY_KEEP_SPEED) return opts.kirby_keep_speed;   // (inhale) host/kirby_fps.c
+        if (id == HOS_OPT_KIRBY_LOD) return opts.kirby_lod;   // (inhale) host/kirby_lod.c
         if (id == HOS_OPT_SPRINT_TOGGLE)
             return host && host->version >= 40 && host->binding ? host->binding(HOS_BIND_SPRINT_TOGGLE, 0, 0) : 0;
         if (id == HOS_OPT_TEXT_SIZE) return opts.text_size;
