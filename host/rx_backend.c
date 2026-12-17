@@ -115,7 +115,11 @@ static inline int marks_clear_256(const uint8_t *m) {
    is what a pass does with a mark a producer publishes while it runs: a page after one just taken is decided by a read
    made after that take (a window's mask is used on only while its next set mark is the next page, else the marks are read
    again from the page after the take), so it is taken in this pass if its mark is set by then and left set for the next
-   pass if not. The asm is GCC's and clang's: another compiler, or another CPU, builds the word walk alone) */
+   pass if not. The asm is GCC's and clang's: another compiler, or another CPU, builds the word walk alone.
+   (inhale) A build for AVX-512BW and VL (-march=native on such a CPU: nx2/build.py) tests 256 marks in four 64-byte loads
+   (vmovdqu8 reads each byte whole, as vmovdqu does) and a window of 64 in two 32-byte loads, a vptestmb each giving the
+   marks' bits at once. A CPU without them builds the AVX2 or SSE2 walk as before: the game is compiled on the PC it runs on,
+   and its objects are keyed by that CPU) */
 #ifndef HOS_MARKS_VECTOR
 #if (defined(__x86_64__) || defined(__aarch64__)) && (defined(__GNUC__) || defined(__clang__))
 #define HOS_MARKS_VECTOR 1
@@ -131,6 +135,19 @@ typedef uint8x16_t marks16;
 static inline marks16 marks_load16(const uint8_t *m) {
     marks16 v;
     __asm__ __volatile__("ld1 {%0.16b}, [%1]" : "=w"(v) : "r"(m), "m"(*(const uint8_t (*)[16])m));
+    return v;
+}
+#elif defined(__AVX512BW__) && defined(__AVX512VL__)   /* (inhale) */
+#include <immintrin.h>
+#define MARKS_LOADS "64-byte loads (AVX-512)"
+static inline __m512i marks_load64(const uint8_t *m) {
+    __m512i v;
+    __asm__ __volatile__("vmovdqu8 %1, %0" : "=v"(v) : "m"(*(const uint8_t (*)[64])m));
+    return v;
+}
+static inline __m256i marks_load32(const uint8_t *m) {
+    __m256i v;
+    __asm__ __volatile__("vmovdqu %1, %0" : "=x"(v) : "m"(*(const uint8_t (*)[32])m));
     return v;
 }
 #elif defined(__AVX2__)
@@ -164,6 +181,11 @@ static inline uint64_t marks_set64(const uint8_t *m) {
     const uint8x16_t cd = vpaddq_u8(vandq_u8(vtstq_u8(c, c), k), vandq_u8(vtstq_u8(d, d), k));
     const uint8x16_t abcd = vpaddq_u8(ab, cd);
     return vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(abcd, abcd)), 0);
+#elif defined(__AVX512BW__) && defined(__AVX512VL__)   /* (inhale: the marks not 0, a bit each, a vptestmb a half. Two 32-byte loads, not one of 64:
+                                  this window is read again after each page taken, from that page, and a 64-byte load from
+                                  any page but every 64th crosses a line: 3-4% slower where marks are dense) */
+    const __m256i a = marks_load32(m), b = marks_load32(m + 32);
+    return (uint64_t)_mm256_test_epi8_mask(a, a) | (uint64_t)_mm256_test_epi8_mask(b, b) << 32;
 #elif defined(__AVX2__)
     const __m256i a = marks_load32(m), b = marks_load32(m + 32), o = _mm256_or_si256(a, b);
     if (_mm256_testz_si256(o, o)) return 0;   /* (none set: nearly every test) */
@@ -191,6 +213,10 @@ static inline int marks_vclear_256(const uint8_t *m) {
         c = vorrq_u8(c, marks_load16(m + i + 32)), d = vorrq_u8(d, marks_load16(m + i + 48));
     }
     return !vmaxvq_u8(vorrq_u8(vorrq_u8(a, b), vorrq_u8(c, d)));
+#elif defined(__AVX512BW__) && defined(__AVX512VL__)   /* (inhale: four loads, or-ed in one vpternlogq and one vpor) */
+    const __m512i a = marks_load64(m), b = marks_load64(m + 64), c = marks_load64(m + 128), d = marks_load64(m + 192);
+    const __m512i o = _mm512_or_si512(_mm512_ternarylogic_epi64(a, b, c, 0xFE), d);
+    return !_mm512_test_epi64_mask(o, o);
 #elif defined(__AVX2__)
     __m256i a = marks_load32(m), b = marks_load32(m + 32);
     for (int i = 64; i < 256; i += 64) a = _mm256_or_si256(a, marks_load32(m + i)), b = _mm256_or_si256(b, marks_load32(m + i + 32));
