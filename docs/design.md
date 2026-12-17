@@ -3689,3 +3689,83 @@ before the fix (the endpoint opened). With the line made unconditional, upstream
 **Not checked.** A DualSense in the game: the 44 against 58 frames a second are the sync's measurement with
 `HOS_PAD_SPEAKER=0`, which this fix matches when no headphones are plugged in. Upstream's HD Haptics stream
 (`host/rumble_renhdrum.c`) does not depend on the speaker and is not touched.
+
+### 2026-12-17: 5.1 from the game's own mix
+
+The report: the Speaker layout on 5.1 and the game always plays stereo. That was issue #28's choice (above): the device
+sink has two inputs, so the output opened stereo. This time the engine was read to the end of its route.
+
+**The engine is nn::atk2** (its thread names in main's strings) and it mixes in surround. Its output mode, the
+singleton's +0xe0 (main+0x2c39398), is set to 2 at its start (main+0x568c54) and stays 2: logged every second of a
+walk. Its per-voice writer (main+0x581cc0) sends a voice's whole matrix to every channel of its bus in mode 2 (other
+modes write channels 0 and 1 and zero the rest). Every voice goes to the effect buses' sub mix, 4 buses x 6 channels
+in atk's order FL FR RL RR FC LFE. A temporary probe of each buffer's energy showed buffers 2 and 3 of a bus (the rear
+pair) carrying sound and the final mix's 2 to 5 silent.
+
+**The fold is in the route.** From a bus to the final mix (main+0x58aab0 on, SetSubMixMixVolume at main+0x58aba0) the
+engine sends source 2 to final 0 and source 3 to final 1 at 0.7071 (0x3f353be2), any source to final 2..5 at 0, and
+every other pair at s8, the volume it computed for it. The final mix has six buffers, the device sink takes 0 and 1.
+The centre and LFE (sources 4 and 5) carried nothing in any probe: this game's sounds are panned over the four
+corners only.
+
+**Built.** `nx2/kirby_surround.py`: C after main+0x58ab9c (the add before the call) sets s0 to s8 while
+`host/kirby_surround.c`'s `kirby_surround_on` (this build, and the host's speakers 6: Speaker layout 5.1, Auto on a
+5.1 device, `HOS_AUDIO_CHANNELS=6`) holds. Each channel then reaches its own final mix channel at the engine's volume.
+The four words of the fold are checked. `kirby_surround_sink`, called from AddDeviceSink's HLE (marked), takes the
+game's {0, 1} of a six-buffer final mix as six inputs in the device's order, FL FR FC LFE RL RR = 0 1 4 5 2 3; the
+issue #28 fallback (`au_out_channels`) then opens 5.1, as for upstream's game. With stereo speakers nothing changes,
+and the game's fold plays as before.
+
+**Measured** (verify walk in work/gwalk with `audio_output=2`, HOS_AUDIO_DUMP, RMS per second): the title's ambience
+plays from the rear pair (RL 932, FL 2119 at its loudest second), and in play the rear pair carries sound in most
+seconds (110 to 870, 2415 at a burst) beside fronts of 400 to 1600. FC and LFE are 0 throughout. Stereo before the hook
+had the same seconds folded into L/R. The headless `work/trace.sh` stays on the title here (the player's ini): use
+`work/gwalk.sh` with a `WALK_INI`, and copy the new inhale.exe and inhale_vk.dll into work/gwalk first.
+
+Test: `tests/test_kirby_surround.py` (the sink's mapping and its conditions, compiled; the hook's site and text; the
+calls in nn_audio.c and nx2/lift.py).
+
+### 2026-12-17: the centre and LFE channels
+
+The request after the native 5.1 above: put the relevant sounds in the centre and the LFE too. The game itself never
+does: its sound engine has no centre or LFE in its pan mode.
+
+**Where the engine makes a voice's volumes.** atk2's CalcMixVolume (main+0x583ce0; x0 the engine's voice, x1 its
+matrix, x2 its output parameters, w4 the source channel, w5 the device) has two modes, by the parameters' +4. The
+explicit mode reads six volumes per channel (FL FR RL RR FC LFE) from +8 + channel x 0x18. The pan mode is what every
+voice seen uses. In it, the pan curve (main+0x57fbc4, a 257-entry table per curve, a surround set in output mode 2)
+gives the pan's left and right, and the span curve (main+0x57fc5c) the front and rear. FL FR RL RR are their
+products. The centre (s10) and the LFE (s9) are then zeroed (main+0x583ffc). The device's +0xe4 layout follows: 0
+mono, 1 the rears folded into the front, 2 kept (logged 2). The matrix is filled last: 4 buses x 6 channels, each
+channel's value by atk's order, a bus past the destination's count 0, and a bus override when the send object says so.
+
+**Built** (`nx2/kirby_surround.py`, `host/kirby_surround.c`). Hook A, C after main+0x58400c (the layout's load, on
+the pan path alone, every input still in registers: x20 voice, x24 parameters, w21 channel, w23 output mode, w8
+layout, s14 s11 s13 s12 the corners), works out new FL FR FC LFE and keeps them per thread. Hook B, C after main+0x5841d8
+(the return, after both fill loops), writes them into the dry bus's entries (the matrix's first six), if the engine
+filled those with A's front values and a 0 centre and LFE (no override). The other buses are the effect sends:
+the game's own effects read them back (AddAux), so they keep the game's feed.
+
+- **Front on three speakers.** The front pair's angle (atan2 of FR over FL) gives the position, -1 left to 1 right,
+  and their power the level. It is panned again with a sine law over FL and FC (left half) or FC and FR (right half),
+  with the same power. A voice in the middle goes to the centre alone, one at a side stays there. The music and the
+  ambience are 2-channel sounds whose channels are panned hard left and right (the log's 2-channel lines: FL 0.428
+  or FR 0.428 alone), so they stay wide. `HOS_KIRBY_CENTRE` (0..100, 100) blends from the game's phantom centre.
+- **LFE.** A 1-channel sound (the voice's +0x174 is its sound's channels: 1 or 2 in the log) sends its four corners'
+  power times `HOS_KIRBY_LFE` (0..100 %, 50) to the LFE. `kirby_surround_lfe` low passes the device's LFE channel at
+  120 Hz (4th-order Butterworth) in render_frame, after the centre spread and before the limiter, once the sink is the
+  game's six. So only a sound effect's bass reaches it.
+- The rear pair, the explicit mode, other output modes and layouts, buses of 2 channels (engine +0x712) are the game's.
+
+**Measured** (the verify walk, `audio_output=2`, `HOS_AUDIO_CENTRE=0`, `HOS_KIRBY_SURROUND_LOG=1`, RMS per second):
+in play the centre carries sound in every second with sound (105 to 587), the fronts 60 to 900, the rears 118 to 1181.
+The LFE is about 2 between events and rises with them (RMS 85, peak 454 of 32767 at the busiest second of the
+walk). The walk has jumps and steps, no boss or explosion. The log's 1-channel voices in the middle went FL/FR 0.378
+to FC 0.535 with an LFE send of 0.5. Its 2-channel voices hard left or right were unchanged.
+
+The host's Centre in front speakers (default on) adds the centre to the front pair at 0.7071: with real 5.1 speakers
+a sound in the middle then plays from three speakers, 3 dB louder. The README says to turn it off on speakers.
+
+Test: `tests/test_kirby_surround.py` (the placement's math, hooks A and B on a stand-in matrix with each condition,
+the LFE filter's pass and stop band, the sites and their registers, the calls in nn_audio.c).
+

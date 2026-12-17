@@ -843,6 +843,10 @@ static void render_frame(int16_t *pcm, int channels) {   /* 240 frames of the de
                                         limited with the rest */
     if (centre_spread < 0) centre_spread = au_centre_spread_on();
     au_spread_centre(out, six, centre_spread);
+    if (six) {   /* (inhale) this game's own LFE send, low passed: host/kirby_surround.c */
+        void kirby_surround_lfe(float *s, int n);
+        kirby_surround_lfe(out[3], FRAME);
+    }
     {   /* HOS_AUDIO_STATS=1: once a second, what plays and where the signal is */
         static int stats = -1, frames;
         if (stats < 0) stats = env_on("HOS_AUDIO_STATS");
@@ -1046,7 +1050,8 @@ static int au_menu_output(void) {
    before), it put nothing behind the player, and a 5.1 system played the whole game from the front speakers (issue
    1124). Its device sink has the six channels either way; with two speakers they are mixed down.
    (inhale) This game never asks: its sound engine adds a device sink of two inputs and pans in stereo whatever the
-   speakers, so the device opens stereo for it (au_out_channels, issue #28). */
+   speakers, so the device opens stereo for it (au_out_channels, issue #28). With 6 here its own surround mix reaches a
+   six-input sink instead (host/kirby_surround.c). */
 static int au_speakers(void) {
     static volatile int known;
     if (!known) {
@@ -1072,6 +1077,7 @@ static int au_speakers(void) {
     }
     return known;
 }
+int hos_audio_speakers(void) { return au_speakers(); }   /* (inhale) for host/kirby_surround.c */
 /* The device's format, 16-bit PCM at 48 kHz: Windows takes more than two channels only as WAVE_FORMAT_EXTENSIBLE,
    with the speakers named (5.1: FL FR FC LFE BL BR, the device sink's order). SDL takes the channel count as it is. */
 static const WAVEFORMATEX *au_format(const WAVEFORMATEX *f) {
@@ -2155,6 +2161,10 @@ HLE(_ZN2nn5audio13AddDeviceSinkEPNS0_19AudioRendererConfigEPNS0_14DeviceSinkType
     sink_mix = mix_index(ARG(2));
     sink_n = (int)ARG(4) > 8 ? 8 : (int)ARG(4);
     memcpy(sink_in, GP(ARG(3)), (size_t)(sink_n > 0 ? sink_n : 0));
+    {   /* (inhale) this game's two-input sink as six when it mixes for 5.1: host/kirby_surround.c */
+        void kirby_surround_sink(int *n, int8_t *in, int buffers);
+        if (sink_mix >= 0) kirby_surround_sink(&sink_n, sink_in, mixes[sink_mix].buffers);
+    }
     put_handle(ARG(1), K_SINK, 0);
     hos_log("audio: device sink on mix %d, %d channels (%d %d %d %d %d %d)", sink_mix, sink_n, sink_in[0], sink_in[1],
             sink_in[2], sink_in[3], sink_in[4], sink_in[5]);
