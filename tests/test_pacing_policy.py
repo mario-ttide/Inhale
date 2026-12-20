@@ -522,7 +522,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="pacing-policy-") as tmp:
         source = Path(tmp) / "fixture.cpp"
         exe = Path(tmp) / "fixture.exe"
-        source.write_text(fixture, encoding="utf-8")
+        source.write_text('static int kirby_wide_ok(void) { return 0; }\nstatic int kirby_fps_choice(void) { return 60; }\n' + fixture, encoding="utf-8")
         for windows in (0, 1):
             subprocess.run([args.cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-D_CRT_SECURE_NO_WARNINGS",
                             f"-DTEST_WINDOWS={windows}", "-I", str(ROOT), str(source), "-o", str(exe)], check=True)

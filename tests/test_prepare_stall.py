@@ -142,6 +142,9 @@ void program_cache_borrow(uint64_t key, const std::function<void(Program&)>& fn)
 void ensure_layout(Program&) {}
 Targets note_targets(const PipeNote&) { return {}; }
 uint64_t pipeline_key(const Program&, const NvnState& s, const Targets&, VkPrimitiveTopology) { return (uint64_t)(uintptr_t)&s; }
+struct KeyInputs { const NvnState* s; };   // (inhale) predict_run lists the keys by kirby_guess::baked_key (kirby_guesser.h)
+KeyInputs key_inputs(const Program&, const NvnState& s, const Targets&, VkPrimitiveTopology) { return {&s}; }
+namespace kirby_guess { uint64_t baked_key(const KeyInputs& k) { return (uint64_t)(uintptr_t)k.s; } }
 VkPipeline build_graphics(const Program& p, const NvnState&, const Targets&, VkPrimitiveTopology) {
     CHECK(driver_cache_only);
     ++inside;

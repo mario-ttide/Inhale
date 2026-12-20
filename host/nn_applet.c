@@ -186,7 +186,7 @@ int hos_output_parse(const char *text, uint32_t *w, uint32_t *h) {   /* (an expl
     if (sscanf(text, "%u%*[xX]%u", &a, &b) == 2) {
         a &= ~7u, b &= ~7u;
         if (!hos_output_size_valid(a, b)) {
-            hos_log("oe: output_res=%s is not a size the game can use (640x360 to 7680x2160's pixels, 5:4 to 48:9): the game's own", text);
+            hos_log("oe: output_res=%s is not a size the game can use (640x360 to 5120x2880's pixels or 7680x4320, 5:4 to 48:9): the game's own", text);   /* (inhale) */
             return 0;
         }
         if (a == 2048 && b == 1152) return 0;   /* (the game's own) */

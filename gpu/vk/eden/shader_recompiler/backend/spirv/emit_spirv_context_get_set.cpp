@@ -500,12 +500,14 @@ void EmitSetPatch(EmitContext& ctx, IR::Patch patch, Id value) {
 void EmitSetFragColor(EmitContext& ctx, u32 index, u32 component, Id value) {
     const Id component_id{ctx.Const(component)};
     const AttributeType type{ctx.runtime_info.color_output_types[index]};
-    if (type == AttributeType::Float) {
+    if (type == AttributeType::Float || type == AttributeType::FloatClamped) {   // (inhale: FloatClamped)
         const Id pointer{ctx.OpAccessChain(ctx.output_f32, ctx.frag_color.at(index), component_id)};
         if (frag_nan_guard) {   // (amd-fix, mma_layout.h) NaN -> 0, the rest clamped to +-1e30
             const Id clamped{ctx.OpNMin(ctx.F32[1], ctx.OpNMax(ctx.F32[1], value, ctx.Const(-1e30f)), ctx.Const(1e30f))};
             value = ctx.OpSelect(ctx.F32[1], IsNan(ctx, value, 32), ctx.Const(0.0f), clamped);
         }
+        if (type == AttributeType::FloatClamped)   // (inhale) as a fixed-point target: 0..1, NaN 0 (NMax gives the other operand)
+            value = ctx.OpNMin(ctx.F32[1], ctx.OpNMax(ctx.F32[1], value, ctx.Const(0.0f)), ctx.Const(1.0f));
         ctx.OpStore(pointer, value);
     } else if (type == AttributeType::UnsignedInt) {
         const Id pointer{ctx.OpAccessChain(ctx.output_u32, ctx.frag_color.at(index), component_id)};

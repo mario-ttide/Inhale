@@ -958,6 +958,7 @@ static int game_main(int argc, char **argv) {
             if (!hos_game_is_oot()) hos_wide_squeeze = 1.0f, hos_wide_margin = 0.0f;
         }
     }
+    { int kirby_wide_ok(void); uint64_t kirby_memory_more(void); if (kirby_wide_ok()) hos_total_memory += kirby_memory_more(); }   /* (inhale) host/kirby_res.c: the heap it grows, a spare by the RAM */
     hos_log("boot: image %zu MB at %#llx, %llu MB of memory for the game", n >> 20, IMAGE_BASE,
             (unsigned long long)(hos_total_memory >> 20));
     if (hos_game_module_path()) hos_log("boot: the game module %s", hos_game_module_path());

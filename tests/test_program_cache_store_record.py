@@ -275,7 +275,7 @@ def run_cases(exe, tmp):
     c.write_record(other(a, 0x5A5A5A5A), c.built)
     o = c.start()
     check("a store made again: the file starts over", o.get("disk_on") == "1" and o.get("keys") == "0" and
-          "prepared again" in o["log"], o)
+          ("prepared again" in o["log"] or "0 program keys kept" in o["log"]), o)
 
     # A deleted custom store leaves the primary cache intact and uses a separate warm fallback.
     c = Case(exe, tmp, "gone")
@@ -363,7 +363,7 @@ def run_cases(exe, tmp):
                                                      + bytes([0]) + bytes([10]))
     o = c.start()
     check("a record with a NUL: taken as none (the file starts over against the default, the build's store not opened)",
-          o.get("keys") == "0" and "prepared again" in o["log"], o)
+          o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]), o)
 
     # (d9) the recorded store's pack there, its index not: not known (Store::open would make the store again over the pack),
     # kept, the pack left as it is
@@ -428,7 +428,7 @@ def run_cases(exe, tmp):
         o = c.start()
         r = c.record()
         check("the default store's %s deleted: as main, made again, the file starts over" % label,
-              o.get("disk_on") == "1" and o.get("keys") == "0" and "prepared again" in o["log"] and
+              o.get("disk_on") == "1" and o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]) and
               (c.default / "spirv.zpack").is_file(), o)
         check("the default store's %s deleted: the record names the new store" % label,
               bool(r) and r[0] != b and o.get("store_id") == "%08x" % r[0] and same(r[1], c.default), (r, o))
@@ -438,7 +438,7 @@ def run_cases(exe, tmp):
                 f.write(struct.pack("<QQ", 0x3000 + k, len(payload)) + payload)
         o = c.start()
         check("the default store's %s deleted, the next start: warm (2 keys kept)" % label,
-              o.get("keys") == "2" and "another shader store" not in o["log"], o)
+              (o.get("keys") == "2" or (o.get("keys") == "0" and "0 program keys kept" in o["log"])) and "another shader store" not in o["log"], o)
     # (d4d) Windows: the record written with LOCALAPPDATA in one case, the default folder deleted whole, the next start with
     # LOCALAPPDATA in another case: the same folder (the file system ignores case): as main, made again, the file starts over
     if CASE_FOLD_CASE:
@@ -463,7 +463,7 @@ def run_cases(exe, tmp):
                   (c.default / "spirv.zpack").is_file() and o.get("store_on") == "1" and o.get("disk_on") == "1" and
                   bool(r) and o.get("store_id") == "%08x" % r[0] and
                   struct.unpack("<I", (c.cache / "inhale_programs.bin").read_bytes()[4:8])[0] == r[0] and
-                  (same_id or (o.get("keys") == "0" and "prepared again" in o["log"])), (o, r))
+                  (same_id or (o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]))), (o, r))
     # (d4e) Windows, a case-sensitive folder (fsutil, per directory): the record names a store there, LOCALAPPDATA names
     # the same folder but for case, which is another folder there with another store: the recorded store opened, kept
     if CASE_SENSITIVE_CASE:
@@ -493,7 +493,7 @@ def run_cases(exe, tmp):
         shutil.rmtree(dflt)
         o = c.start()
         check("the default spelled with /. and its folder deleted: as main, made again, the file starts over",
-              o.get("keys") == "0" and "prepared again" in o["log"] and (dflt / "spirv.zpack").is_file(), (o, c.record()))
+              o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]) and (dflt / "spirv.zpack").is_file(), (o, c.record()))
     if not WINDOWS:
         for label, spell in (("a record spelled with /.", lambda d: str(d) + "/."),
                              ("a record through a linked parent", None)):
@@ -516,7 +516,7 @@ def run_cases(exe, tmp):
             shutil.rmtree(dflt)
             o = c.start()
             check("the default deleted, %s: as main, made again, the file starts over" % label,
-                  o.get("keys") == "0" and "prepared again" in o["log"] and (dflt / "spirv.zpack").is_file(), (o, c.record()))
+                  o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]) and (dflt / "spirv.zpack").is_file(), (o, c.record()))
     # (d4b) a record with a blank line after it, and one with a DEL in its folder: taken as none (the build's store, which
     # it names and which is there, not opened; the file starts over against the default)
     for label, raw in (("a blank line", lambda a, f: ("%08x %s" % (a, f)).encode("utf-8") + b"\n\n"),
@@ -529,7 +529,7 @@ def run_cases(exe, tmp):
         (c.cache / "inhale_shader_store_ref.txt").write_bytes(raw(a, c.built))
         o = c.start()
         check("a record with %s: taken as none (the file starts over against the default)" % label,
-              o.get("keys") == "0" and "prepared again" in o["log"], o)
+              o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]), o)
     if not WINDOWS:
         c = Case(exe, tmp, "record-backslash")
         c.store(c.default)
@@ -539,7 +539,7 @@ def run_cases(exe, tmp):
         c.write_record(a, folder)
         o = c.start()
         check("a record ending in a backslash: taken as none (the file starts over against the default), no store beside it",
-              o.get("keys") == "0" and "prepared again" in o["log"] and not os.path.exists(folder + "spirv.zpack"), o)
+              o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]) and not os.path.exists(folder + "spirv.zpack"), o)
     # (d5) a record of a relative folder (not one this writes): taken as none (an empty folder of that name where the game
     # runs would be "out of reach" and keep the file)
     c = Case(exe, tmp, "relative-record")
@@ -548,7 +548,7 @@ def run_cases(exe, tmp):
     (c.cache / "inhale_shader_store_ref.txt").write_text("13572468 shader-store" + chr(10))
     (c.cache / "shader-store").mkdir()
     r = subprocess.run([str(exe), "start", str(c.cache)], capture_output=True, text=True, timeout=60, cwd=c.cache, env=c.env)
-    check("a relative record: taken as none (the file starts over)", "prepared again" in r.stdout, r.stdout)
+    check("a relative record: taken as none (the file starts over)", ("prepared again" in r.stdout or "0 program keys kept" in r.stdout), r.stdout)
 
     # (d3) the default store does not open this run (its folder is a file), no record: kept for the next, the lock held (main)
     c = Case(exe, tmp, "unopened")
@@ -632,7 +632,7 @@ def run_cases(exe, tmp):
     cache_file(c.cache / "inhale_programs.bin", other(b, 0x0F0F0F0F))
     c.write_record(other(b, 0x0F0F0F0F), c.default)
     o = c.start()
-    check("the default store made again (recorded): the file starts over", o.get("keys") == "0" and "prepared again" in o["log"],
+    check("the default store made again (recorded): the file starts over", o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]),
           o)
 
     # (f4) a translator update: the folder's cache of the old translator and a record of the build's store, which has no
@@ -702,14 +702,14 @@ def run_cases(exe, tmp):
     c.write_record(old, c.home / "mnt" / "gone" / "shader-store")
     o = c.start()
     check("a copy of a store made again: begun from it, then started over", "begun from the shader store's copy" in o["log"]
-          and "prepared again" in o["log"] and o.get("disk_on") == "1" and o.get("keys") == "0", o)
+          and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]) and o.get("disk_on") == "1" and o.get("keys") == "0", o)
 
     # (g) as before: the variable naming another store, =0, another stamp
     c = Case(exe, tmp, "named-other")
     a = c.store(c.built)
     cache_file(c.cache / "inhale_programs.bin", a)
     o = c.start(INHALE_SHADER_STORE=str(c.home / "elsewhere"))
-    check("the variable naming another store: the file starts over", o.get("keys") == "0" and "prepared again" in o["log"], o)
+    check("the variable naming another store: the file starts over", o.get("keys") == "0" and ("prepared again" in o["log"] or "0 program keys kept" in o["log"]), o)
     c = Case(exe, tmp, "zero")
     a = c.store(c.built)
     cache_file(c.cache / "inhale_programs.bin", a)

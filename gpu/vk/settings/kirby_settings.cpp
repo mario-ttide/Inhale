@@ -3,7 +3,7 @@
 // rate read from the snapshot where it is used (kirby_fps_cap, on any thread; host/kirby_fps.c reads the same row). The rows
 // are the mod's; the game's menu draws them as any setting's.
 #include "settings/kirby_settings.h"
-
+#include "kirby_stereo.h"
 #include "settings/module.h"
 #include "settings/settings_apply.h"
 #include "inhale_env.h"   // (env_int)
@@ -22,23 +22,34 @@ bool menu_hold_oot_rows() { return !menu_oot_rows(); }
 bool kirby_option_set(int id, int value) {
     if (id != HOS_OPT_OOT_GAME) return false;
     other_game.store(value != 0, std::memory_order_relaxed);
-    if (!value && opts.hdr == 2) opts.hdr = 1;   // (HDR's Native held at Expanded here: kirby_hdr)
     return true;
 }
 
-// HDR's Native held at Expanded in this game: it presents an SDR picture and never asks for HDR10, so Native would show the
-// same picture with upstream's tone mapper over nothing (docs/design.md#2026-11-26-hdr-in-this-game); the file keeps the
-// player's value. Before the host says which game runs, kirby_option_set holds it
-int kirby_hdr(int hdr) { return hdr == 2 && other_game.load(std::memory_order_relaxed) == 0 ? 1 : hdr; }
+// (inhale) Native HDR is drawn directly in this game (gpu/vk/kirby_native.cpp, docs/design.md#2026-11-26-hdr-in-this-game),
+// so Native is no longer held at Expanded.
+int kirby_hdr(int hdr) { return hdr; }
 
 // The Frame rate's 30, HOS_KIRBY_FPS over it: the game draws 30 (host/kirby_fps.c)
 int kirby_fps_cap() {
     static const int kirby_env = env_int("HOS_KIRBY_FPS", 0);
-    return kirby_env == 30 || (kirby_env != 60 && settings_now().kirby_frame_rate) ? 30 : 0;   // (the snapshot: any thread)
+    static const int caps[] = {144, 160, 165, 180, 240, 1000};
+    if (kirby_env == 30 || kirby_env == 60 || kirby_env == 120) return kirby_env == 60 ? 0 : kirby_env;
+    for (int c : caps) if (kirby_env == c) return c;
+    const auto& s = settings_now();
+    if (s.kirby_frame_rate == 1) return 30;
+    if (s.kirby_frame_rate == 2) return 120;
+    if (s.kirby_frame_rate == 3) {
+        const int idx = s.kirby_fps_cap;
+        return caps[idx >= 0 && idx < 6 ? idx : 0];
+    }
+    return 0;
 }
 
-ON_SETTINGS(kirby, "depth_of_field") {
+ON_SETTINGS(kirby, "depth_of_field", "kirby_stereo", "kirby_stereo_depth", "kirby_stereo_convergence", "kirby_stereo_swap") {
     opts.dof = now.depth_of_field;
+    kirby_stereo::opt_mode = now.kirby_stereo;
+    kirby_stereo::opt_depth = now.kirby_stereo_depth;
+    kirby_stereo::opt_convergence = now.kirby_stereo_convergence;
+    kirby_stereo::opt_swap = now.kirby_stereo_swap ? 1 : 0;
 }
-
 } // namespace mkwvk

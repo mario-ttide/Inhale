@@ -58,12 +58,14 @@
 #include "vk_fps.h"
 #include "memory_priority.h"
 #include "part_adaptive_fast.h"
+#include "kirby_guess.h"   // (inhale: the Expanded pipeline guesser row: whether a start runs the prediction)
 #ifndef INHALE_ENV_H   // (env_on: the switches' one rule)
 #include "inhale_env.h"
 #endif
 #include "wb_cpu_words_fast.h"
 #include "inhale_no_gpu.h"   // (why Vulkan listed no GPU, where the PC says: pick_device)
 #include "switches.h"   // (the switches' table: what the run has set, said at the start)
+#include "kirby_stereo.h"   // (inhale) LeiaSR's shared images: the extension asked for
 #ifndef _WIN32
 extern char** environ;
 #endif
@@ -510,6 +512,9 @@ bool create_device() {
     optional(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME, dev.external_memory_host);
     optional(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, dev.external_memory_fd);   // (guest memory as udmabufs: vk_memory.cpp import_dma_buf)
     if (dev.external_memory_fd) optional(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME, dev.dma_buf_import);
+#ifdef _WIN32
+    optional("VK_KHR_external_memory_win32", kirby_stereo::ext_memory_win32);   // (inhale) LeiaSR's shared images: kirby_stereo.h
+#endif
     optional(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME, dev.pipeline_library);
     bool module_id = false;   // (not a field of dev: vk_state.h is part of the translator's stamp)
     optional(VK_EXT_SHADER_MODULE_IDENTIFIER_EXTENSION_NAME, module_id);
@@ -1915,8 +1920,10 @@ void prepare_with_screen() {
         if (!compile_all()) prep_skip[1].store(true);
         const bool prepared = !update && prepare_run(prep_progress, false);
         if (!prepared) prep_skip[0].store(true);
-        // (a first start, or one after a start that did not finish them: the pipelines the notes predict, into the driver's cache)
-        if ((prepared || (!update && predict_pending())) && compile_all() && !prepare_stopped()) {
+        // (a first start, or one after a start that did not finish them: the pipelines the notes predict, into the driver's cache.
+        // (inhale) Or one with none finished yet: the Expanded pipeline guesser row turned on in a prepared folder, kirby_guess.h)
+        if (kirby_guess::predict_at_start(compile_all(), update, prepared, predict_pending(), predicted_complete()) &&
+            !prepare_stopped()) {
             prep_done.store(0), prep_total.store(0);
             prep_stage.store(1);
             predict_run(prep_progress);
@@ -2184,7 +2191,11 @@ bool started_up() {
             WriteFile(console, line, (DWORD)n, &wrote, nullptr);
         };
         const bool update = prepare_is_update();   // (an update: what the notes name now, the rest in play)
-        if (!update && (prepare_run(progress, false) || predict_pending()) && compile_all()) predict_run(progress);
+        {   // (inhale: as the screen's start, kirby_guess.h)
+            const bool prepared = !update && prepare_run(progress, false);
+            if (kirby_guess::predict_at_start(compile_all(), update, prepared, predict_pending(), predicted_complete()))
+                predict_run(progress);
+        }
         if (update) state_list_run();
         precompile_run(progress);
         if (update) prepare_background();

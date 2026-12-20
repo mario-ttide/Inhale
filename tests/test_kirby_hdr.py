@@ -89,10 +89,10 @@ void menu_option_set(int id, int value) {   // (renderer_option_set: this game's
 int main() {
     take({2});   // (before the host says which game runs: Native as the file has it)
     CHECK(opts.hdr == 2);
-    menu_option_set(HOS_OPT_OOT_GAME, 0);   // (this game: held at Expanded)
-    CHECK(opts.hdr == 1);
+    menu_option_set(HOS_OPT_OOT_GAME, 0);   // (inhale: this game draws Native HDR directly)
+    CHECK(opts.hdr == 2);
     take({2});
-    CHECK(opts.hdr == 1);
+    CHECK(opts.hdr == 2);
     take({0});   // (Off and Expanded as chosen)
     CHECK(opts.hdr == 0);
     take({1});

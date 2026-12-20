@@ -40,6 +40,7 @@
 
 #include "vk_texture.h"
 #include "setting_text.h"   // (target_reuse_memory and target_pool_idle_presents as their old switches' text, for target_pool's rules)
+#include "kirby_native.h"   // (inhale) texture_written: the window texture at the output's size
 #include "vk_new.h"
 #include "cube_compat.h"
 #ifdef TRACY_ENABLE
@@ -6779,6 +6780,7 @@ static void note_drawn_storage(Texture* tex) {
 }
 void texture_written(Texture* tex, const char* why) {
     if (!tex) return;
+    kirby_native::written(tex);   // (inhale) the window texture written past its output-sized image (kirby_native.h)
     vw_note(*tex);
     tex->only_cleared = false;
     if (tex->sparse && !tex->gpu_written) {

@@ -1,0 +1,36 @@
+#version 450
+// (inhale) The window texture at the output's size (gpu/vk/kirby_native.h): a part of one picture into a rectangle of another,
+// filtered. Into the game's own window texture (DST_RGBA8: its bytes are sRGB-encoded, so the light read is encoded on the
+// way) from the output-sized one, four taps a pixel for a picture made smaller; or the other way, into the output-sized one
+// (RGBA16F with native HDR: the light as it is). src is sampled through a view that decodes sRGB where its bytes are encoded.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D src;
+#ifdef DST_RGBA8
+layout(binding = 1, rgba8) uniform writeonly image2D dst;
+#else
+layout(binding = 1, rgba16f) uniform writeonly image2D dst;
+#endif
+layout(push_constant) uniform P {
+    vec4 uv;     // the source's part: x0, y0, x1, y1 (0 to 1)
+    ivec4 rect;  // the destination's rectangle: x, y, width, height
+} pc;
+vec3 linear_to_srgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308)));
+}
+void main() {
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (at.x >= pc.rect.z || at.y >= pc.rect.w) return;
+    const vec2 size = vec2(pc.rect.zw);
+    const vec2 d = (pc.uv.zw - pc.uv.xy) / size;   // (a destination pixel in the source's coordinates)
+    const vec2 t = pc.uv.xy + (vec2(at) + 0.5) * d;
+    // (four taps a quarter pixel from the centre: each bilinear, so a picture made three times smaller still averages 4 x 4 of it)
+    vec4 c = textureLod(src, t + vec2(-0.25, -0.25) * d, 0.0) + textureLod(src, t + vec2(0.25, -0.25) * d, 0.0) +
+             textureLod(src, t + vec2(-0.25, 0.25) * d, 0.0) + textureLod(src, t + vec2(0.25, 0.25) * d, 0.0);
+    c *= 0.25;
+#ifdef DST_RGBA8
+    c.rgb = linear_to_srgb(c.rgb);
+    c.a = clamp(c.a, 0.0, 1.0);
+#endif
+    imageStore(dst, pc.rect.xy + at, c);
+}

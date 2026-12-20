@@ -186,7 +186,8 @@ READERS = (   # (vk_draw.cpp's readers of a pipeline-side file, and what each mu
     ("std::vector<std::unique_ptr<PipeNote>> pipe_notes_read()", "notes_stamp_ok(head[0])"),
     ("std::vector<NoteRef> pipe_notes_refs(bool* whole)", "notes_stamp_ok(head[0])"),
     ("bool precompile_covers_notes()", "pipelines_stamp_ok(rec[0])"),
-    ("bool predicted_keys_read(std::vector<uint64_t>& keys)", "pipelines_stamp_ok(head[0])"),
+    ("bool predicted_keys_read(std::vector<uint64_t>& keys)",
+     "pipelines_stamp_ok(head[0] ^ kirby_guess::kStamp)"),   # (inhale: the guesser's own stamp mixed in, kirby_guesser.h)
     ("void predicted_check()", "pipelines_stamp_ok(head[0])"),
 )
 

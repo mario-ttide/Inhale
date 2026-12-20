@@ -1,12 +1,15 @@
 """Game-free test of host/kirby_res.c: the dynamic resolution's six docked frame sizes in basil/ScnCommon.bin, scaled to a
-16:9 output between 2560 x 1440 and 5120 x 2880 as the file is read, and left alone for another output, another file, a
+16:9 output between 2560 x 1440 and 7680 x 4320 as the file is read, and left alone for another output, another file, a
 read that does not hold the whole table, or a table that is not the one known. The fixed size, every level the first
 one's, and kirby_read_done's choice of it: fixed unless HOS_DYNAMIC_RES is set to a number that is not 0 (the game's
 steps are off by default), and never in the handheld profile, which keeps the file as read. There HOS_SCENE_HEIGHT=<lines>
 holds the scene at one 16:9 size, 360 to 1080 lines: the five sizes of the handheld set, which follows the docked table in
 the file, all become it, and the docked table stays as read. A picture of its own shape
-(this game's cameras at the screen's ratio, host/kirby_wide.c) gives the scene that shape, within the pixels of 5120 x 2880 and at least 2560 wide. The sizes in the fixture
+(this game's cameras at the screen's ratio, host/kirby_wide.c) gives the scene that shape, within the pixels of 7680 x 4320 and at least 2560 wide. The sizes in the fixture
 are the game's level sizes (numbers, no game data). And nn_fs.c's read calls it before the bytes are marked written.
+The render targets' pool (kirby_rt_pool_bytes) and its heap (kirby_rt_heap_bytes, nx2/kirby_rt_pool.py): the game's
+up to a 2560 x 1440 scene, past it the need times a margin by the PC's RAM, HOS_RT_POOL_MB over both, the heap grown by
+as much; and the memory the game is told of more (kirby_memory_more).
 
     python -I tests/test_kirby_res.py --cxx clang++
 """
@@ -54,6 +57,14 @@ void kirby_scn_shape(uint32_t pw, uint32_t ph, uint32_t *w, uint32_t *h);
 volatile uint64_t hos_wide_out;
 volatile float hos_wide_ratio;
 void kirby_read_done(const char *guest, int64_t off, uint8_t *buf, uint64_t n);
+uint64_t kirby_rt_pool_bytes(uint64_t game);
+uint64_t kirby_rt_heap_bytes(uint64_t game);
+uint64_t kirby_memory_more(void);
+uint64_t kirby_rt_root_bytes(uint64_t game);
+void kirby_pool_size_note(uint64_t at, uint64_t size);
+uint64_t kirby_pool_size_wide(uint64_t at, uint64_t word);
+static uint64_t ram_mb;
+uint64_t kirby_ram_mb(void) { return ram_mb; }
 
 static const uint32_t game[18] = {0, 2560, 1440, 1, 2240, 1260, 2, 1862, 1048, 3, 1536, 864, 4, 1280, 720, 5, 854, 480};
 /* the handheld set, right after the docked levels: five (width, height) */
@@ -90,12 +101,16 @@ int main(void) {
     /* 3200 x 1800 */
     fresh();
     assert(kirby_scn_patch(path, 0, file, sizeof file, 3200, 1800, 0, 0) == 1 && at(1) == 3200 && at(2) == 1800 && at(16) == 1066);
-    /* 5120 x 2880, the largest: x2 */
+    /* 5120 x 2880: x2 */
     fresh();
     assert(kirby_scn_patch(path, 0, file, sizeof file, 5120, 2880, 0, 0) == 1 && at(1) == 5120 && at(2) == 2880 && at(4) == 4480 &&
            at(16) == 1708 && at(17) == 960);
-    /* the game's 2560 x 1440, a smaller one, 21:9, 16:10, larger than 5120 x 2880, the game's own 2048 x 1152 (0 x 0): left */
-    const uint32_t keep[][2] = {{2560, 1440}, {1920, 1080}, {3440, 1440}, {3840, 2400}, {7680, 4320}, {0, 0}};
+    /* 7680 x 4320, the largest: x3 */
+    fresh();
+    assert(kirby_scn_patch(path, 0, file, sizeof file, 7680, 4320, 0, 0) == 1 && at(1) == 7680 && at(2) == 4320 && at(4) == 6720 &&
+           at(16) == 2562 && at(17) == 1440);
+    /* the game's 2560 x 1440, a smaller one, 21:9, 16:10, larger than 7680 x 4320, the game's own 2048 x 1152 (0 x 0): left */
+    const uint32_t keep[][2] = {{2560, 1440}, {1920, 1080}, {3440, 1440}, {3840, 2400}, {10240, 5760}, {0, 0}};
     for (unsigned i = 0; i < sizeof keep / sizeof *keep; i++) {
         fresh();
         assert(kirby_scn_patch(path, 0, file, sizeof file, keep[i][0], keep[i][1], 0, 0) == 0 && same());
@@ -158,20 +173,20 @@ int main(void) {
     for (int k = 0; k < 6; k++) assert(at(3 * k + 1) == 3840 && at(3 * k + 2) == 2160);
     assert(hand_same());
     unsetenv("HOS_SCENE_HEIGHT");
-    /* a picture of its own shape (host/kirby_wide.c): the scene takes it, at least 1440 lines, at most 5120 x 2880's pixels
-       (7680 x 2160, a picture only HOS_WIDE_MAX_PX gives, is over them).
+    /* a picture of its own shape (host/kirby_wide.c): the scene takes it, at least 1440 lines, at most 7680 x 4320's pixels
+       (15360 x 4320, a picture only HOS_WIDE_MAX_PX gives, is over them).
        One narrower than 16:9 (16:10 at three outputs, 4:3, 5:4, 3:2) is at least 2560 wide as well, the width the window
        shows of its texture: the HUD's pass takes its depth target at the scene's size, and a narrower one cut the HUD at
        its width (2304 of 2560 at 16:10) */
     const uint32_t shape[][4] = {{3440, 1440, 3440, 1440}, {2560, 1080, 3412, 1440}, {5120, 1440, 5120, 1440},
-                                 {5120, 2160, 5120, 2160}, {6256, 1760, 6256, 1760}, {7680, 2160, 7240, 2036}, {2304, 1440, 2560, 1600},
+                                 {5120, 2160, 5120, 2160}, {6256, 1760, 6256, 1760}, {7680, 2160, 7680, 2160}, {15360, 4320, 10860, 3054}, {2304, 1440, 2560, 1600},
                                  {1920, 1200, 2560, 1600}, {1280, 800, 2560, 1600}, {1920, 1440, 2560, 1920},
                                  {1800, 1440, 2560, 2048}, {2256, 1504, 2560, 1706}, {2560, 1600, 2560, 1600}};
     for (unsigned i = 0; i < sizeof shape / sizeof *shape; i++) {
         uint32_t w, h;
         kirby_scn_shape(shape[i][0], shape[i][1], &w, &h);
         if (w != shape[i][2] || h != shape[i][3]) printf("shape %ux%u: %ux%u, expected %ux%u\n", shape[i][0], shape[i][1], w, h, shape[i][2], shape[i][3]), fflush(stdout);
-        assert(w == shape[i][2] && h == shape[i][3] && (uint64_t)w * h <= 5120u * 2880u && w >= 2560 && h >= 1440);
+        assert(w == shape[i][2] && h == shape[i][3] && (uint64_t)w * h <= 7680u * 4320u && w >= 2560 && h >= 1440);
     }
     fresh();
     assert(kirby_scn_patch(path, 0, file, sizeof file, 3440, 1440, 0, 1) == 1 && at(1) == 3440 && at(2) == 1440 && at(4) == 3010 &&
@@ -249,6 +264,57 @@ int main(void) {
     for (int k = 0; k < 6; k++) assert(at(3 * k + 1) == 3840 && at(3 * k + 2) == 2160);
     unsetenv("HOS_DYNAMIC_RES");
     ini_dynres = -1;
+    /* the render targets' pool and its heap: the game's up to 2560 x 1440 and handheld; past it the need (380 MB and 66 a
+       million pixels) times the RAM's margin (2.5 from 48 GB, 1.75 from 24, else 1.35), never under the game's, in 16 MB
+       steps, at most 16 GB (past 4 GB the game's 32-bit word for it is widened); HOS_RT_POOL_MB over both; a value the hook did not expect left. The memory the game is told of more: the
+       heap's growth and a spare by the RAM (4 GB from 48 GB, 1 GB from 24), none with HOS_MEMORY_MB. The root allocator's
+       most and its address space grow as the heap does */
+    const uint64_t pool = 0x60000000ull, heap = 0xa8f2ec30ull, MB = 1ull << 20;
+    handheld = 0, hos_wide_out = 0, hos_wide_ratio = 0.0f;
+    const struct { uint32_t w, h; uint64_t ram, pool_mb, more_mb; } rt[] = {
+        {2560, 1440, 98304, 1536, 4096}, {3840, 2160, 98304, 2320, 784 + 4096}, {3840, 2160, 16384, 1536, 0},
+        {5120, 2880, 98304, 3392, 1856 + 4096}, {5120, 2880, 32768, 2368, 832 + 1024}, {5120, 2880, 16384, 1840, 304},
+        {6144, 3456, 98304, 4464, 2928 + 4096}, {7680, 4320, 98304, 6432, 4896 + 4096}, {7680, 4320, 32768, 4496, 2960 + 1024},
+        {7680, 4320, 16384, 3472, 1936}, {7680, 4320, 0, 3472, 1936},
+    };
+    for (unsigned i = 0; i < sizeof rt / sizeof *rt; i++) {
+        out_w = rt[i].w, out_h = rt[i].h, ram_mb = rt[i].ram;
+        const uint64_t p = kirby_rt_pool_bytes(pool), hp = kirby_rt_heap_bytes(heap), more = kirby_memory_more();
+        assert(kirby_rt_root_bytes(0x24a000000ull) == 0x24a000000ull + p - pool &&
+               kirby_rt_root_bytes(0x500000000ull) == 0x500000000ull + p - pool);
+        if (p != rt[i].pool_mb * MB || hp != heap + p - pool || more != rt[i].more_mb * MB)
+            printf("pool %ux%u, %llu MB of RAM: %llu MB, heap %llu MB, more %llu MB\n", rt[i].w, rt[i].h,
+                   (unsigned long long)rt[i].ram, (unsigned long long)(p / MB), (unsigned long long)(hp / MB),
+                   (unsigned long long)(more / MB)), fflush(stdout);
+        assert(p == rt[i].pool_mb * MB && hp == heap + p - pool && more == rt[i].more_mb * MB);
+    }
+    ram_mb = 98304, out_w = 7680, out_h = 4320;
+    assert(kirby_rt_pool_bytes(12345) == 12345 && kirby_rt_heap_bytes(12345) == 12345 && kirby_rt_root_bytes(12345) == 12345);
+    /* a pool's size in 64 bits: the word read back where it was written gets its high bits, once; another address, or
+       another word there, keeps its word */
+    kirby_pool_size_note(0x10ff004, 0x192000000ull);
+    assert(kirby_pool_size_wide(0x10ff004, 0x92000000ull) == 0x192000000ull);
+    assert(kirby_pool_size_wide(0x10ff004, 0x92000000ull) == 0x92000000ull);
+    kirby_pool_size_note(0x10ff004, 0x192000000ull);
+    assert(kirby_pool_size_wide(0x10ff104, 0x92000000ull) == 0x92000000ull);
+    kirby_pool_size_note(0x10ff004, 0x192000000ull);
+    assert(kirby_pool_size_wide(0x10ff004, 0x1000ull) == 0x1000ull);
+    kirby_pool_size_note(0x10ff004, 0x60000000ull);
+    assert(kirby_pool_size_wide(0x10ff004, 0x60000000ull) == 0x60000000ull);
+    setenv("HOS_RT_POOL_MB", "16384", 1);
+    assert(kirby_rt_pool_bytes(pool) == 16384 * MB);
+    setenv("HOS_RT_POOL_MB", "16385", 1);
+    assert(kirby_rt_pool_bytes(pool) == 6432 * MB);
+    unsetenv("HOS_RT_POOL_MB");
+    setenv("HOS_MEMORY_MB", "12000", 1);
+    assert(kirby_memory_more() == 0);
+    unsetenv("HOS_MEMORY_MB");
+    setenv("HOS_RT_POOL_MB", "2048", 1);
+    assert(kirby_rt_pool_bytes(pool) == 2048 * MB && kirby_rt_heap_bytes(heap) == heap + 512 * MB);
+    unsetenv("HOS_RT_POOL_MB");
+    handheld = 1;
+    assert(kirby_rt_pool_bytes(pool) == pool && kirby_rt_heap_bytes(heap) == heap);
+    handheld = 0;
     puts("ok");
     return 0;
 }

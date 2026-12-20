@@ -48,6 +48,7 @@ struct {
     int swap_format = 0;   // (Streamline's HUD-less picture's image is made in it: not here)
 } dev;
 std::atomic<bool> present_native_pq{false};
+namespace kirby_native { bool present_linear() { return false; } }   // (inhale: native HDR off here)
 struct LsSettings { int hdr_contrast = 100; } now_settings;   // (the game's snapshot)
 const LsSettings& settings_now() { return now_settings; }
 struct Host { float (*aspect_ratio)(); };

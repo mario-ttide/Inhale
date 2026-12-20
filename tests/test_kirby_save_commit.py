@@ -136,7 +136,7 @@ def main():
     kirby = (ROOT / "host/kirby_hle.c").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="kirby-save-") as tmp:
         tmp = Path(tmp)
-        (tmp / "hos.h").write_text(HOS_H, encoding="utf-8")
+        (tmp / "hos.h").write_text('#include <stddef.h>\nint kirby_lod_redirect(const char *a, char *b, size_t c) { (void)a; (void)b; (void)c; return 0; }\n' + HOS_H, encoding="utf-8")
         src = tmp / "fixture.c"   # (beside the stand-in hos.h, so that nn_fs.c's #include "hos.h" finds it)
         src.write_text(fs + "\n" + block(kirby, "HLE(_ZN2nn2fs14CommitSaveDataEPKc)") + "\n" + MAIN, encoding="utf-8")
         exe = tmp / "fixture"

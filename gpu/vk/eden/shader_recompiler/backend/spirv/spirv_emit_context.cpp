@@ -209,6 +209,7 @@ void DefineGenericOutput(EmitContext& ctx, size_t index, std::optional<u32> invo
 
 Id GetAttributeType(EmitContext& ctx, AttributeType type) {
     switch (type) {
+    case AttributeType::FloatClamped:   // (inhale: a float output, clamped where it is stored)
     case AttributeType::Float:
         return ctx.F32[4];
     case AttributeType::SignedInt:
@@ -228,6 +229,7 @@ Id GetAttributeType(EmitContext& ctx, AttributeType type) {
 
 InputGenericInfo GetAttributeInfo(EmitContext& ctx, AttributeType type, Id id) {
     switch (type) {
+    case AttributeType::FloatClamped:   // (inhale: an output's type, never an input's)
     case AttributeType::Float:
         return InputGenericInfo{id, ctx.input_f32, ctx.F32[1], InputGenericLoadOp::None};
     case AttributeType::UnsignedInt:

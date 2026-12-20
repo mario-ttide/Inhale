@@ -50,6 +50,7 @@
 #include "fallback_lanes.h"
 #include "vk_paths.h"
 #include "spirv_pack.h"
+#include "program_cache_name.h"   // (inhale: a file of its own for each shader store)
 #include "vk_internal.h"
 #include "vk_progcache.h"
 #include "prepare_workers.h"
@@ -497,7 +498,7 @@ void disk_init() {
         // (longshot) RX_VK_PROGRAM_CACHE_ZSTD=1: each record compressed with zstd, in a file of its own so that a build
         // without this switch never reads it. SPIR-V compresses about 7.7x at zstd's level 3.
         disk_zstd = env_on("RX_VK_PROGRAM_CACHE_ZSTD");
-        std::string path = cache_path(disk_zstd ? "inhale_programs.zst.bin" : "inhale_programs.bin");   // (vk_paths.h)
+        std::string path = cache_path(disk_zstd ? "inhale_programs.zst.bin" : "inhale_programs.bin");   // (vk_paths.h; inhale: not const)
         // (one Inhale at a time on a cache: a second one, started while the first wrote, took the record being written for one
         // cut short and cut the file there, under the first, whose list of records then named bytes written over since. A lock on
         // a file beside the cache, cache/inhale_programs.bin.lock, held until the process ends, when the system lets it go.
@@ -580,6 +581,16 @@ void disk_init() {
                                                      : store->open(default_store);
         }
         const uint32_t store_id = store_on ? store->id() : 0;
+        // (inhale) a file whose records are in another shader store is left to it, and this store's go to
+        // inhale_programs_<store>.bin: two stores on one folder took turns starting the file over (program_cache_name.h)
+        if (!fallback) {   // (inhale)
+            const std::string picked = program_cache_name::pick(path, store_id, magic);   // (inhale)
+            if (picked != path) {   // (inhale)
+                let_lock_go();   // (inhale)
+                path = picked;   // (inhale)
+                if (!take_lock()) return;   // (inhale)
+            }   // (inhale)
+        }   // (inhale)
         uint32_t file_store = 0;   // (the store the file's records name: 0 none)
         // (inhale_programs.idx: the records' heads, 20 bytes each, in the file's order. The records follow one another in the
         // file, so finding them was a read of each one's head, 22000 of them over the 4 GB: seconds at every start, each a read

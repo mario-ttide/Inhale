@@ -4096,3 +4096,16 @@ before (`Some(Game)` for `None`) and passes after. Each of the gate, the staging
 `RomfsDir::None`, undone, fails one of them. `cargo test -p build-driver` and `-p inhale-builder` pass. **Not
 checked.** A build from the real .nup, the game started without it, the launcher's window (its gate is the check the
 second test runs).
+## 2026-12-19 Porting features forward to v0.9.x
+
+This section records how and why each feature ported from v0.8.x and PRs #55-#67 works on v0.9.x:
+
+- **Frame rates past 60**: `kirby_frame_rate` (60, 30, 120, Match frame rate cap) and `kirby_fps_cap` (144, 160, 165, 180, 240, Unlimited) live in `game/mods/kirby/mod.toml` and are read through `settings_abi.h` (replacing old `HOS_OPT_KIRBY_FPS` / `HOS_OPT_KIRBY_FPS_CAP` enums). `host/nn_vi.c` checks `kirby_wide_ok()` and `kirby_fps_choice()` (declared in `host/kirby_fps.h`) so gameplay paces above 60 Hz at unchanged game speed when no env override is set.
+- **Draw distance**: `kirby_draw_distance` (`Game's`, `2x`, `4x`, `8x`, locked by `HOS_KIRBY_LOD`) scales stage fade and cull distances for wide areas and caches rewritten stage data under `cache/lod` when the next area loads.
+- **Full detail models**: `kirby_full_lod` (locked by `HOS_KIRBY_LOD_MODEL`) keeps full-triangle meshes at all distances instead of swapping to coarser distant LOD models.
+- **Distant animation**: `kirby_far` (`Game's`, `Middle distance`, `All distances`, locked by `HOS_KIRBY_FAR`) controls update cadence for visible distant objects while leaving off-screen actors at the game's reduced cadence.
+- **Native output and HDR (`2026-11-26-hdr-in-this-game` update)**: Native output scales render targets up to 7680x4320 (`host/nn_applet.c`, `game/crates/api/src/settings/service.rs`) with pool sizing scaled by system RAM. Because `gpu/vk/kirby_native.cpp` and `gpu/vk/shaders/kirby_hdr.comp` now draw native HDR10 directly from the pre-tonemap scene, the earlier hold clamping `Native` to `Expanded` in `kirby_option_set` and `kirby_hdr()` is no longer needed; `tests/test_kirby_hdr.py` now expects `opts.hdr == 2` for `Native`.
+- **5.1 audio**: With 5.1 speaker layout (`HOS_AUDIO_CHANNELS=6`), the game's surround mix is preserved instead of folded to stereo, panning centered cues to the centre channel (`HOS_KIRBY_CENTRE`) and low-passed effects below 120 Hz to LFE (`HOS_KIRBY_LFE`).
+- **Expanded pipeline guesser**: `kirby_guess` (`Auto`, `On`, `Off`) triggers a one-time prediction pass during shader preparation to pre-populate the driver cache for likely gameplay pipelines without delaying normal launches once cached.
+- **Per-store program cache**: `gpu/vk/program_cache_name.h` isolates program cache files per shader store ID so multiple stores do not overwrite a shared file. `gpu/vk/vk_progcache.cpp` acquires upstream's primary cache lock first, then calls `let_lock_go()` and `take_lock()` whenever switching to the fallback path or to a per-store filename picked by `program_cache_name::pick`.
+- **AVX-512**: Write-mark scanning uses an AVX-512 fast path on capable CPUs to lower per-frame tracking overhead while keeping the scalar fallback identical.

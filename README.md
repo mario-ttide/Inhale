@@ -47,14 +47,15 @@ sessions are lost.
 | Saves | ⚠️ v0.4.0 and v0.4.1 kept no progress from one start to the next (issue #24). Fixed in v0.5.0; see below to bring back the last session's |
 | Controllers | ❓ Few reports yet. Rumble is played since v0.2.0, not yet felt on a pad in play. Local co-op with one controller per player: new in v0.4.1, not yet tried with two controllers. A DualSense on a cable ran at some 44 frames a second up to v0.8.1 (issue #32): its own speaker was opened and fed, though this game sends it nothing. Now its speaker stays off, and headphones in its jack still play the game's sound. Not yet tried on a DualSense |
 | Ultrawide (21:9, 32:9) and other shapes | ⚠️ New in v0.5.0: the world wider, the HUD, menus and movies at their own shape in the middle. Tried at 21:9 and 32:9 without a screen of that shape (the picture checked, not the play). 16:10 and 4:3 fill the screen too, the HUD and menus at their own shape, a little in from the top and bottom (up to v0.5.1 their right edge was cut there; up to v0.6.0 they were drawn too high, by 11% at 16:10). Up to v0.7.0 the menus' 2D effects were stretched on an ultrawide screen and some clipped texts were cut in the wrong place, and at 16:10 a figure's card had two dark lines above and below it. At 16:10 the 3D figure on its card is drawn 11% larger than at 16:9 |
-| ReShade presets | ⚠️ Up to v0.7.0 no preset changed the picture: the row said "Waiting for the gameplay scene" at all times (issue #31). Fixed in v0.8.0: a preset now colours the 3D picture, not the HUD. Warm, Cool and Serfrost (Recommended) checked on an AMD card on Linux; the other looks and a preset of your own go the same way, not tried. Not with the scene under 720 lines (handheld's smaller scene sizes). Depth View and Depth Haze still wait for the game's depth; HDR Vibrance needs native HDR, which this game does not have |
-| HDR | ⚠️ Up to v0.7.0 **Expanded** showed a dark picture with crushed highlights and far too much contrast. Fixed in v0.8.0, not yet checked on an HDR display. **Graphics, HDR** offers Off and Expanded: the game has no HDR of its own, so Native and the HDR tone mapper are gone, and a saved Native runs as Expanded |
+| ReShade presets | ⚠️ Up to v0.7.0 no preset changed the picture: the row said "Waiting for the gameplay scene" at all times (issue #31). Fixed in v0.8.0: a preset now colours the 3D picture, not the HUD. Warm, Cool and Serfrost (Recommended) checked on an AMD card on Linux; the other looks and a preset of your own go the same way, not tried. Not with the scene under 720 lines (handheld's smaller scene sizes). Depth View and Depth Haze still wait for the game's depth; HDR Vibrance needs native HDR (not tried with this game's Native) |
+| HDR | ✅ **Graphics, HDR** offers Off and **Native**. Native is the game's own light: the 3D scene before the game's tone curve, its lights up to your display's peak and the rest of the picture, HUD included, as the game grades it at the paper white, drawn in 16-bit float and sent as HDR10. Checked on an HDR display at 7680 x 2160, switched on and off in play. Expanded (the finished SDR picture stretched to HDR) is gone: a saved Expanded starts as Native. A bright box around the world map's stage banner with Native is fixed. The first start after this update translates the shaders again. The HDR tone mapper stays hidden |
 | Frame generation | ⚠️ **Auto** works. A fixed **2x** and up can freeze the game for a few seconds now and then (seen on Linux with an AMD card) |
 | Linux | ✅ The AppImage, tested on CachyOS with an AMD Radeon RX 7900 XTX (Mesa). It also starts in clean Ubuntu 22.04 and Fedora |
 | Windows | ✅ The installer, tested on Windows 11 with an NVIDIA RTX 2080 SUPER, built from the extracted folders. The `.nup` route there is still to be tried. Up to v0.3.0 play hitched now and then there (frames of 40 ms and more, on that card and the 780M); fixed in v0.3.1 |
 | AMD cards on Windows | ⚠️ One tried, a Radeon 780M (integrated): v0.2.0 draws coloured discs over the picture there. Fixed in v0.3.0, checked on that card in the first stage only |
 | Intel cards | ⚠️ Iris Xe on Linux (Mesa) tried. Up to v0.3.1, Kirby and the enemies were drawn as clear shapes there. Fixed in v0.4.1. Integrated ones are slow: 20-28 frames a second reported on an Iris Xe with the handheld profile, 11 on a UHD 620 (23 with **Handheld scene size** 960 x 540, see Resolution below) |
 | Slow graphics cards | ⚠️ The game keeps its speed down to 20 frames a second and is in slow motion under that. New in v0.7.0: **Graphics, Frame rate** 30, a steady 30 frames a second at the game's speed, for a card that holds 30 but swings under 60 (checked on an AMD card on Linux). On a card under 30 it is slower than 60: on an Intel UHD 620 the handheld profile runs at the game's speed at 640 x 360 and 960 x 540 (28 and 24 frames a second) and at about half speed at 1280 x 720 (16). Also new in v0.7.0: **Graphics, Keep speed under 20 FPS**, off unless you turn it on, which keeps the game's speed down to 10 frames a second (on that UHD 620, full speed at 1280 x 720 at 14 to 15 frames a second, and at 1920 x 1080 at 11). Not tried against bosses, mouthful forms or timed minigames: see Frame rate below |
+| Stereoscopic 3D | ⚠️ New: **Graphics, Stereoscopic 3D**, two camera views of each frame, shown side by side, over-under, or woven for a LeiaSR display (Acer SpatialLabs, Samsung Odyssey 3D). Side by side and over-under checked headless on an NVIDIA RTX 5090 on Windows, in the first stage (both eyes' lighting and shadows right, the depth the right way round). LeiaSR: the weaver starts and its picture is shown on a PC with SpatialLabs installed; the 3D effect itself not yet looked at by a viewer in front of the display. See Stereoscopic 3D below |
 | Cards without mesh shaders (such as NVIDIA GTX 10 and AMD RX 5000) | ⚠️ Should run through a slower compute path (upstream's). Not tried with this game |
 
 ## Install and play
@@ -157,6 +158,21 @@ built-in mods for its game alone (Field of view, Damage taken, Skip title, Grass
 sounds) are listed in the Mods tab as not available for your game version.
 Walk mode and Walk speed work as before.
 
+**Stereoscopic 3D.** **Graphics, Stereoscopic 3D** draws every frame from two cameras, one for each eye, and shows
+them as the mode says: **Side by side** (each eye at half the width: 3D TVs, projectors, headsets, cross- or
+parallel-viewing), **Over-under** (each eye at half the height), or **LeiaSR**, which weaves the two eyes for a
+light-field display such as Acer SpatialLabs or Samsung Odyssey 3D through the display's own runtime (install the
+display's software; the game is then played in a window or full screen on that display, where the runtime follows your
+eyes). The lighting, the shadows, the fog and the depth of field are computed for each eye; the HUD and the pause menu are at the screen's
+depth. **3D depth** is how far apart far things are in the two pictures (2% of the width by default), **3D
+convergence** the distance from the camera that lies at the screen (nearer comes out of it), and **Swap eyes** swaps the
+pictures of side by side and over-under. Each frame is drawn twice, so the graphics card does about twice the work (an
+RTX 5090 at 2560 x 1440: 60 frames a second without, about 51 with). Leave frame generation and HDR off with LeiaSR.
+The environment variables `INHALE_STEREO` (`sbs`, `ou` or `leia`), `INHALE_STEREO_DEPTH` and
+`INHALE_STEREO_CONVERGENCE` (in tenths, as the rows) set them over the menu; `INHALE_LEIASR_PATH` names the LeiaSR
+runtime's folder when it is not where the display's software puts it. The row's line says what LeiaSR is doing
+(running, the service not running, the runtime not found).
+
 **Local co-op.** Every controller plays as the first player unless **Controls, One controller per player** is on. With
 it on, each controller is a player of its own, in the order the controllers were connected, and the game's Play Co-op
 counts them: the first controller is the first player, with the keyboard and mouse, the second controller the second
@@ -183,12 +199,21 @@ collection had two dark lines above it and two below on a 16:10 or 4:3 screen. T
 still drawn a little larger than on a 16:9 screen (11% at 16:10).
 **Graphics, Aspect ratio** chooses the shape, after a restart: your monitor's own (the default), the game's 16:9 (with
 bars at the sides), or another your screen has. **Output resolution** then lists that shape's sizes, such as
-3440 x 1440 or 5120 x 1440. The environment variable `HOS_ASPECT` sets a ratio, such as `HOS_ASPECT=2.3889`.
+3440 x 1440 or 5120 x 1440; at 32:9 it lists 7680 x 2160 too, a 32:9 screen at 4K, and at 16:9 6144 x 3456 (6K) and
+7680 x 4320 (8K). The 3D scene is drawn at those sizes too. The environment variable `HOS_ASPECT` sets a ratio, such as `HOS_ASPECT=2.3889`.
 
-**Resolution.** The 3D scene is drawn at your screen's size up to 5120 x 2880 (a 16:9 screen wider than 2560 x 1440),
+**Resolution.** The picture is drawn at the Output resolution: the game's HUD, menus and text, and its 3D scene drawn
+into them, are drawn at the output's own pixels, not at the game's 2560 x 1440 stretched to the screen as up to this
+version (at 7680 x 2160 that was three screen columns to each of the picture's). The 3D scene is drawn at your screen's size up to 7680 x 4320 (a 16:9 screen wider than 2560 x 1440),
 and at 2560 x 1440 on any other 16:9 screen. On a screen of another shape it takes that shape, at least 1440 lines high
-and 2560 wide, and up to the pixels of 5120 x 2880: 3440 x 1440 on a 3440 x 1440 screen, 5120 x 1440 on a 5120 x 1440
-one, 5120 x 2160 on a 5120 x 2160 one, 2560 x 1600 on a 1920 x 1200 one. The
+and 2560 wide, and up to the pixels of 7680 x 4320: 3440 x 1440 on a 3440 x 1440 screen, 5120 x 1440 on a 5120 x 1440
+one, 5120 x 2160 on a 5120 x 2160 one, 7680 x 2160 on a 7680 x 2160 one, 2560 x 1600 on a 1920 x 1200 one. Above 2560 x 1440
+the game's memory for its render targets is made larger to hold the scene with room to spare, by how much RAM your PC
+has: the game's own margin with 48 GB or more, less with 24 GB or less (on a 96 GB PC 2.3 GB at 4K, 3.4 GB at 5120 x
+2880, 4.4 GB at 6K, 6.3 GB at 8K; the game's own is 1.5 GB). The game is also told of that much more
+memory, and with 24 GB of RAM or more of 1 to 4 GB to spare. These are set as the game starts: a change of the Output
+resolution takes effect after a restart. `HOS_RT_POOL_MB=<MB>` (64 to 16384) sets the render targets' memory by hand,
+`HOS_MEMORY_MB=<MB>` the game's memory in all. The
 game's dynamic resolution is off, so the size stays fixed; turn **Graphics, Dynamic resolution** on (docked profile,
 after a restart) to let the game lower it under load. The handheld profile draws the scene at the game's handheld size, 1920 x 1080, and does
 not lower it under your PC's load. On a slow graphics card, such as a laptop's integrated one, choose a smaller
@@ -215,14 +240,56 @@ under 30 either. It applies at once; `HOS_KIRBY_KEEP_SPEED=1` (or `0`) chooses f
 The game then moves further in one frame than its makers allowed for, and that was tried in two short walks only: if
 Kirby or an enemy passes through a wall or a floor, or a timer runs wrong, turn the row off and report it.
 
+**Distant animation.** The game animates far objects and enemies less often than near ones: past a middle distance at
+half the frame rate, further at a quarter, and the farthest stand still. Inhale has played the first two at the full
+frame rate since its first version. **Graphics, Distant animation** (new after v0.8.2) chooses: **Middle distance**,
+the default, as before; **All distances**, which also animates the farthest objects in view (as the 60 fps "Full"
+patch for the console does); or **The game's**. Objects outside the view keep the game's slower updates at every
+choice. It applies at once; `HOS_KIRBY_FAR=0`, `1` or `2` (in that order) chooses for that run and locks the row. On
+the first stage's walk the three choices cost the same processor time within what varies from run to run.
+
+**Draw distance.** In its large areas (the world map, the Arena, the wide parts of some stages) the game fades out and
+stops drawing enemies, items and placed scenery past a set distance, and six Star-Crossed World stages also cut off
+far land; so things pop in at the edge of a wide view. **Graphics, Draw distance** (new after v0.8.2) multiplies those
+distances by **2x**, **4x** or **8x**; **The game's** is the default. Most stages draw everything already and look the
+same at every choice. It applies when the next area loads; `HOS_KIRBY_LOD=0` to `3` (in that order) chooses for that
+run and locks the row. The changed stage files are written to `cache/lod` in the game folder.
+
+**Full detail models.** Far away, the game draws most of its models (plants, trees, rocks, enemies) with a coarser copy
+of about half their triangles, so a model changes shape as you come near it. **Graphics, Full detail models** (off
+unless you turn it on) draws every model at full detail at any distance. The difference is small: the coarse copies
+were made to look alike from afar. In a walk on the first stage the game used them for 130 to 380 draws a frame. It
+applies at once; `HOS_KIRBY_LOD_MODEL=1` (or `0`) chooses for that run and locks the row.
+
+**Expanded pipeline guesser.** The shader step at each start builds the pipelines your play has needed before, so a
+place you have been does not stutter again; the first visit to a new place can still stop briefly while its pipelines
+are made. **Graphics, Expanded pipeline guesser** (new after v0.8.2, off by default) has the next start's shader step
+also build, once, the many more pipelines Inhale predicts from the ones you have played (about 90,000 on this game),
+for the graphics driver's own cache. That step then takes substantially longer: about 3 minutes on an RTX 5090, much
+longer on a slower PC. It should reduce stutters, but it will not eliminate them: of the 249 pipelines one 14-minute
+session made in play, 84 were new to the driver and of shaders the step had prepared, and it would have covered 67 of
+them; it can do nothing for the 81 of shaders first met in play. Those it covers still load from the driver's cache
+when first drawn. The driver must keep them, about 1 GB of its cache with the pipelines of your play: NVIDIA's shader
+cache size (in its control panel) may need raising. It runs once while the row stays on; turning the row off and on
+again runs it again, and so does an update that changes how it guesses. `RX_VK_COMPILE_SHADERS=all` or `most` (or a build made with **Compile shaders: All**) decides
+instead and locks the row.
+
 **If the picture goes wrong where an older version drew it right**, set **Debug, Graphics queue order** to Arrival
 (after a restart) and report what you see. It hands the game's graphics work to your PC in the order of v0.2.0
 and before, in which the crystal covering of the Star-Crossed World stages vanishes for single frames.
 
-**Sound on 5.1.** The game's own sound engine mixes in stereo, whatever the speakers: with the Speaker layout on 5.1
-the sound still comes out in stereo, so that Windows or your receiver can spread it over the other speakers. Up to
-v0.7.0 it went to a 5.1 output on the front pair alone. **Audio, Centre in front speakers** (and
-`HOS_AUDIO_CENTRE`) only acts on a 5.1 mix, so it has nothing to do in this game.
+**Sound on 5.1.** With **Audio, Speaker layout** on 5.1 (or on Auto with 5.1 speakers, or `HOS_AUDIO_CHANNELS=6`)
+the game plays its own surround mix: its sound engine mixes in surround, and sounds behind the camera, ambience and
+reverb come from the rear pair. The game folded that mix down to stereo itself; it no longer does with 5.1 speakers.
+The game itself never used the centre or the LFE, and now uses both. A sound is panned over the three front speakers:
+Kirby's own sounds, the menus' and anything straight ahead come from the centre speaker. The music and the
+ambience stay on the left and right. Sound effects also send their bass (below 120 Hz) to the LFE. The game's
+effects (its reverb) keep their own mix. `HOS_KIRBY_CENTRE=0`..`100` (100 unless set) sets how far the front goes onto
+the centre speaker (0: the game's left and right only); `HOS_KIRBY_LFE=0`..`100` (50 unless set) is the LFE send (0:
+none). Up to v0.8.2 5.1 played stereo (from v0.7.0, for Windows or a receiver to spread) or, before that, the stereo
+on the front pair alone. **Audio, Centre in front speakers** (and `HOS_AUDIO_CENTRE`) also plays the centre from the
+front pair. On real 5.1 speakers, turn it off: on, the sounds in the middle come from all three front speakers and
+are 3 dB louder.
 
 Each of these four rows has an environment variable too, which wins over the row for that run and locks it:
 `HOS_DYNAMIC_RES=1`, `HOS_SCENE_HEIGHT=<lines>`, `HOS_KIRBY_QUEUE_ORDER=0`, `HOS_AUDIO_CENTRE=0`. Up to v0.5.1 three

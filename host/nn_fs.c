@@ -1325,6 +1325,9 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
       if (!want_write && hos_ultrawide_redirect(g, alt, sizeof alt)) snprintf(path, sizeof path, "%s", alt); }
     if (!want_write && hos_blank_cached_icon(g, path)) { if (away) hos_vcore_back(); RET(R_PATH_NOT_FOUND); return; }
     if (!want_write) fs_overlay_path(g, path, sizeof path);
+	    { int kirby_lod_redirect(const char *guest, char *path, size_t cap);   /* (inhale) Draw distance: host/kirby_lod.c */
+      if (!want_write) kirby_lod_redirect(g, path, sizeof path); }
+
     { int hos_stand_in_damaged(const char *guest, char *path, size_t cap);   /* (game-core's fixes/damaged_files.rs: an incomplete dump) */
       if (!want_write) hos_stand_in_damaged(g, path, sizeof path); }
     char relative[HOS_FS_PATH], checked[HOS_FS_PATH];

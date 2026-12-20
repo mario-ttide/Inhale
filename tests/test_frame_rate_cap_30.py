@@ -101,7 +101,7 @@ int main(int argc, char **argv) {
     with tempfile.TemporaryDirectory(prefix="cap-30-") as tmp:
         source = Path(tmp) / "fixture.c"
         exe = Path(tmp) / "fixture.exe"
-        source.write_text(fixture, encoding="utf-8")
+        source.write_text('static int kirby_wide_ok(void) { return 0; }\nstatic int kirby_fps_choice(void) { return 60; }\n' + fixture, encoding="utf-8")
         subprocess.run([args.cc, "-x", "c", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", str(source), "-o", str(exe)],
                        check=True)
         for cap, env, expected in [(-1,"unset",30), (0,"30",30), (6,"30",30), (-1,"60",60),

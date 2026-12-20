@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define LS_SETTINGS_LAYOUT 0x69850c39fa7c097full   /* the fields' hash: a snapshot of another is refused */
+#define LS_SETTINGS_LAYOUT 0x4ca1a6d99c479b96ull   /* the fields' hash: a snapshot of another is refused */
 #define LS_SETTINGS_ID_BYTES 512
 
 /* The game's settings a native side reads, as the game holds them now: the renderer gets one at its start and at
@@ -211,9 +211,18 @@ typedef struct LsSettings {
     int32_t handheld_scene_size;             /* handheld_scene_size (kirby: host, at the next start) */
     int32_t kirby_dynamic_res;               /* kirby_dynamic_res (kirby: host, at the next start) */
     int32_t kirby_frame_rate;                /* kirby_frame_rate (kirby: renderer, host) */
+    int32_t kirby_fps_cap;                   /* kirby_fps_cap (kirby: renderer, host) */
     int32_t kirby_keep_speed;                /* kirby_keep_speed (kirby: host) */
     int32_t centre_to_front;                 /* centre_to_front (kirby: host, at the next start) */
     int32_t kirby_queue_order;               /* kirby_queue_order (kirby: host, at the next start) */
+    int32_t kirby_far;                       /* kirby_far (kirby: host) */
+    int32_t kirby_draw_distance;             /* kirby_draw_distance (kirby: host) */
+    int32_t kirby_full_lod;                  /* kirby_full_lod (kirby: host) */
+    int32_t kirby_guess;                     /* kirby_guess (kirby: renderer, at the next start) */
+    int32_t kirby_stereo;                    /* kirby_stereo (kirby: renderer) */
+    int32_t kirby_stereo_depth;              /* kirby_stereo_depth (kirby: renderer) */
+    int32_t kirby_stereo_convergence;        /* kirby_stereo_convergence (kirby: renderer) */
+    int32_t kirby_stereo_swap;               /* kirby_stereo_swap (kirby: renderer) */
     int32_t mirror_heat_cap_kb;              /* mirror_heat_cap_kb (memory-settings: renderer, at the next start) */
     int32_t mirror_hot_mb;                   /* mirror_hot_mb (memory-settings: renderer, at the next start) */
     int32_t mirror_small_pct;                /* mirror_small_pct (memory-settings: renderer, at the next start) */
@@ -515,9 +524,18 @@ typedef struct LsSettings {
     X(handheld_scene_size, "handheld_scene_size") \
     X(kirby_dynamic_res, "kirby_dynamic_res") \
     X(kirby_frame_rate, "kirby_frame_rate") \
+    X(kirby_fps_cap, "kirby_fps_cap") \
     X(kirby_keep_speed, "kirby_keep_speed") \
     X(centre_to_front, "centre_to_front") \
     X(kirby_queue_order, "kirby_queue_order") \
+    X(kirby_far, "kirby_far") \
+    X(kirby_draw_distance, "kirby_draw_distance") \
+    X(kirby_full_lod, "kirby_full_lod") \
+    X(kirby_guess, "kirby_guess") \
+    X(kirby_stereo, "kirby_stereo") \
+    X(kirby_stereo_depth, "kirby_stereo_depth") \
+    X(kirby_stereo_convergence, "kirby_stereo_convergence") \
+    X(kirby_stereo_swap, "kirby_stereo_swap") \
     X(mirror_heat_cap_kb, "mirror_heat_cap_kb") \
     X(mirror_hot_mb, "mirror_hot_mb") \
     X(mirror_small_pct, "mirror_small_pct") \

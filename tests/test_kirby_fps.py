@@ -84,7 +84,10 @@ static LsSettings now;
 /* (the settings' snapshot, game/settings_abi.h's own: asked counts the reads) */
 const LsSettings *game_settings(void) { asked++; now.kirby_frame_rate = row, now.kirby_keep_speed = row_speed; return &now; }
 long long hos_now_ns(void) { return 0; }
+void kirby_far_presented(void) {}
+void kirby_lod_model_presented(void) {}   /* (host/kirby_far.c, the Distant animation row: tests/test_kirby_far_row.py) */
 
+#define HOS_SETTING(field, def) ({ const LsSettings *_s = game_settings(); _s ? _s->field : (def); })
 /* SOURCE */
 
 static uint8_t before[sizeof heap], image_before[sizeof image];
@@ -362,13 +365,14 @@ int main(int argc, char **argv) {
 MENU_FIXTURE = r'''
 #include <algorithm>
 #include <cstdio>
+#include "game/settings_abi.h"
 #include <cstdlib>
 #include "gpu/vk/compat/inhale_env.h"
 #include "gpu/vk/fps_stats.h"
 using namespace mkwvk;
 static int row;   /* (the Frame rate row in the game's snapshot) */
-struct Now { int frame_rate_cap = 0, frame_rate_cap_custom = 0, kirby_frame_rate = 0; };
-static Now settings_now() { return {0, 0, row}; }   /* (the Frame rate cap row: Off, the game's own) */
+struct Now { int frame_rate_cap = 0, frame_rate_cap_custom = 0, kirby_frame_rate = 0, kirby_fps_cap = 0; };
+static Now settings_now() { return {0, 0, row, 0}; }   /* (the Frame rate cap row: Off, the game's own) */
 /* SOURCE */
 int main(int, char** argv) {
     row = atoi(argv[1]);
@@ -401,7 +405,7 @@ def check_source():
     assert (ROOT / "game/mods/kirby/sites.toml").is_file(), "the kirby mod has no sites: its rows show on another build"
     rows = tomllib.loads((ROOT / "game/mods/kirby/mod.toml").read_text(encoding="utf-8"))["settings"]
     row = setting(rows, "kirby_frame_rate")
-    assert row["options"] == ["60", "30"] and row["default"] == 0 and "restart" not in row, row
+    assert row["options"] == ["60", "30", "120", "Match frame rate cap"] and row["default"] == 0 and "restart" not in row, row
     assert [w["when"] for w in row["lockedWhen"]] == ["env.HOS_KIRBY_FPS"] and "Applies at once." in row["help"], row
     assert set(row["abi"]) == {"host", "renderer"}, row
     # (Keep speed under 20 FPS: a toggle, off unless chosen, in play, locked by its variable)
@@ -411,7 +415,7 @@ def check_source():
     assert "host" in row["abi"], row
     kirby = (ROOT / "gpu/vk/settings/kirby_settings.cpp").read_text(encoding="utf-8")
     stats = (ROOT / "gpu/vk/vk_stats.cpp").read_text(encoding="utf-8")
-    assert "settings_now().kirby_frame_rate" in block(kirby, "int kirby_fps_cap() {"), \
+    assert "settings_now()" in block(kirby, "int kirby_fps_cap() {") and "kirby_frame_rate" in block(kirby, "int kirby_fps_cap() {"), \
         "kirby_fps_cap no longer reads the Frame rate row from the game's snapshot"
     assert "kirby_fps_cap()" in block(stats, "int fps_cap_now() {"), "fps_cap_now no longer asks kirby_fps_cap"
     return fps, block(kirby, "int kirby_fps_cap() {") + "\n" + block(stats, "int fps_cap_now() {")
@@ -426,7 +430,11 @@ def main():
         between(fps, "#define KIRBY_FPS_HOLDER", "\n"),
         block(fps, "static uint64_t kirby_fps_controller(void) {"),
         block(fps, "void kirby_fps_apply(int want30) {"),
-        block(fps, "int kirby_fps_want30(void) {"),
+        between(fps, "static const int kirby_fps_caps[]", ";\n") + ";",
+        between(fps, "enum { KIRBY_FPS_CAPS", ";\n") + ";",
+        block(fps, "int kirby_fps_choice(void) {"),
+        between(fps, "int kirby_fps_want30(void)", "\n"),
+        between(fps, "static volatile int kirby_fps_rate;", "\n"),
         between(fps, "#define KIRBY_FPS_TOP", "\n"),
         block(fps, "void kirby_fps_keep_speed(int want) {"),
         block(fps, "int kirby_fps_want_speed(void) {"),

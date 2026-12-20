@@ -61,7 +61,7 @@ CHECK = r'''
 #include <utility>
 #include <vector>
 namespace Shader {
-enum class AttributeType : uint8_t { Float, SignedInt, UnsignedInt, SignedScaled, UnsignedScaled, Disabled };
+enum class AttributeType : uint8_t { Float, SignedInt, UnsignedInt, SignedScaled, UnsignedScaled, Disabled, FloatClamped };
 }
 #include "predict_types.inc"
 #define CHECK(c) do { if (!(c)) { std::printf("CHECK failed line %d: %s\n", __LINE__, #c); return 1; } } while (0)
@@ -118,6 +118,10 @@ int main() {
     CHECK(!types_fit(out, out.mask, o, 8));
     o[0] = (uint8_t)T::UnsignedInt, o[1] = (uint8_t)T::SignedInt;      // (an integer target for a float output)
     CHECK(!types_fit(out, out.mask, o, 8));
+    o[0] = (uint8_t)T::FloatClamped, o[1] = (uint8_t)T::Float;          // (inhale: a clamped float output, native HDR's HUD,
+    CHECK(!types_fit(out, out.mask, o, 8));                            // is a float: not for the integer output 0)
+    o[0] = (uint8_t)T::UnsignedInt, o[1] = (uint8_t)T::FloatClamped;   // (and fits a float output)
+    CHECK(types_fit(out, out.mask, o, 8));
     std::vector<uint32_t> cut(w.begin(), w.begin() + 12);             // (a cut module: what was read)
     cut.push_back(op(59, 9));
     (void)spirv_locations(cut, 1);

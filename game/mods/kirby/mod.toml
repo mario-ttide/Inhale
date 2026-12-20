@@ -93,13 +93,25 @@ abi = ["host"]
 id = "kirby_frame_rate"
 type = "choice"
 label = "Frame rate"
-help = "60 is the game's. 30 draws half the frames at the same game speed, for a graphics card that holds 30 but swings under 60. On a card that stays under 30 it is slower than 60: leave it at 60 there. Applies at once."
-options = ["60", "30"]
+help = "60 is the game's. 30 draws half the frames at the same game speed. 120 and Match frame rate cap run the game loop at higher rates at the same game speed. Applies at once."
+options = ["60", "30", "120", "Match frame rate cap"]
 default = 0
 lockedWhen = [
   { when = "env.HOS_KIRBY_FPS", text = "Set by HOS_KIRBY_FPS (inhale_env.txt or the environment): remove that line to choose here." },
 ]
 place = { tab = "graphics", after = "kirby_dynamic_res" }
+store = "options"
+presetExempt = true
+abi = ["renderer", "host"]
+
+[[settings]]
+id = "kirby_fps_cap"
+type = "choice"
+label = "Kirby frame rate cap"
+help = "The rate Match frame rate cap runs at. Applies at once."
+options = ["144", "160", "165", "180", "240", "Unlimited"]
+default = 0
+place = { tab = "graphics", after = "kirby_frame_rate" }
 store = "options"
 presetExempt = true
 abi = ["renderer", "host"]
@@ -148,3 +160,120 @@ store = "options"
 restart = true
 presetExempt = true
 abi = ["host"]
+
+[[settings]]
+id = "kirby_far"
+type = "choice"
+label = "Distant animation"
+help = "How far from the camera animated objects update every frame. Middle distance updates nearby and mid-range objects at the frame rate and keeps the farthest ones still; All distances updates every visible object at the frame rate. Applies at once."
+options = ["Game's", "Middle distance", "All distances"]
+default = 1
+lockedWhen = [
+  { when = "env.HOS_KIRBY_FAR", text = "Set by HOS_KIRBY_FAR (inhale_env.txt or the environment): remove that line to choose here." },
+]
+place = { tab = "graphics", section = "detail", after = "kirby_shadow_resolution", order = 2 }
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "kirby_draw_distance"
+type = "choice"
+label = "Draw distance"
+help = "How far from the camera enemies, items and placed scenery are drawn in large areas (the world map, the Arena, wide stage sections). Applies when the next area loads."
+options = ["Game's", "2x", "4x", "8x"]
+default = 0
+lockedWhen = [
+  { when = "env.HOS_KIRBY_LOD", text = "Set by HOS_KIRBY_LOD (inhale_env.txt or the environment): remove that line to choose here." },
+]
+place = { tab = "graphics", section = "detail", after = "kirby_far", order = 3 }
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "kirby_full_lod"
+type = "toggle"
+label = "Full detail models"
+help = "Draws every model with its full mesh at any distance instead of switching to a coarser copy far away. Applies at once."
+default = false
+lockedWhen = [
+  { when = "env.HOS_KIRBY_LOD_MODEL", text = "Set by HOS_KIRBY_LOD_MODEL (inhale_env.txt or the environment): remove that line to choose here." },
+]
+place = { tab = "graphics", section = "detail", after = "kirby_draw_distance", order = 4 }
+store = "options"
+presetExempt = true
+abi = ["host"]
+
+[[settings]]
+id = "kirby_guess"
+type = "choice"
+label = "Expanded pipeline guesser"
+help = "Builds extra graphics pipeline variants during shader preparation to reduce first-time stutter. Applies after a restart."
+options = ["Auto", "On", "Off"]
+default = 0
+place = { tab = "debug" }
+store = "options"
+restart = true
+presetExempt = true
+abi = ["renderer"]
+
+[[settings]]
+id = "kirby_stereo"
+type = "choice"
+label = "Stereoscopic 3D"
+help = "Draws a second eye for 3D displays and headsets (Side-by-Side, Over-Under, or LeiaSR). Applies at once."
+options = ["Off", "Side-by-Side", "Over-Under", "LeiaSR"]
+default = 0
+lockedWhen = [
+  { when = "env.INHALE_STEREO", text = "Set by INHALE_STEREO (inhale_env.txt or the environment): remove that line to choose here." },
+]
+place = { tab = "graphics", after = "kirby_full_lod" }
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+
+[[settings]]
+id = "kirby_stereo_depth"
+type = "slider"
+label = "3D depth"
+help = "Parallax at infinity in tenths of a percent of screen width (default 20 = 2.0%). Applies at once."
+min = 0
+max = 200
+step = 1
+default = 20
+lockedWhen = [
+  { when = "env.INHALE_STEREO_DEPTH", text = "Set by INHALE_STEREO_DEPTH: remove that line to choose here." },
+]
+place = { tab = "graphics", after = "kirby_stereo" }
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+
+[[settings]]
+id = "kirby_stereo_convergence"
+type = "slider"
+label = "3D convergence"
+help = "Distance with zero parallax in tenths of a unit (default 100 = 10.0). Applies at once."
+min = 1
+max = 500
+step = 1
+default = 100
+lockedWhen = [
+  { when = "env.INHALE_STEREO_CONVERGENCE", text = "Set by INHALE_STEREO_CONVERGENCE: remove that line to choose here." },
+]
+place = { tab = "graphics", after = "kirby_stereo_depth" }
+store = "options"
+presetExempt = true
+abi = ["renderer"]
+
+[[settings]]
+id = "kirby_stereo_swap"
+type = "toggle"
+label = "Swap 3D eyes"
+help = "Swaps the left and right eye images (useful for cross-eye viewing). Applies at once."
+default = false
+place = { tab = "graphics", after = "kirby_stereo_convergence" }
+store = "options"
+presetExempt = true
+abi = ["renderer"]

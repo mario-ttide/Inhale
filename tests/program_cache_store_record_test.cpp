@@ -50,6 +50,7 @@ void logf(const char* fmt, ...) {
     test_log += "\n";
 }
 uint64_t program_cache_stamp() { return 0x5354414d50303031ull; }   // (the test's own: test_program_cache_store_record.py STAMP)
+#include "program_cache_name.h"
 #include "progcache_cut.inc"   // (the cut, in the test's folder: -I there)
 }   // namespace mkwvk
 

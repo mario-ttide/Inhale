@@ -22,8 +22,8 @@
 
 int kirby_wide_ok(void);                /* kirby_wide.c: the lifted main is this game's build */
 #include "../game/game.h"   /* (LsSettings: the Graphics tab's Frame rate and Keep speed rows, game/mods/kirby) */
+#include "game_settings.h" 
 const LsSettings *game_settings(void);   /* (host/game_settings.h: NULL before the game's first snapshot) */
-
 #define KIRBY_FPS_HOLDER 0x82c39c68ULL
 
 /* The controller, once the game has made it: 0 before that (the holder is in main's zeroed data), and for any other
@@ -62,11 +62,42 @@ void kirby_fps_apply(int want30) {
 }
 
 /* The choice: HOS_KIRBY_FPS=30 or 60 over the menu's row (any other value is no choice) */
-int kirby_fps_want30(void) {
+static const int kirby_fps_caps[] = {144, 160, 165, 180, 240, 1000};
+enum { KIRBY_FPS_CAPS = sizeof kirby_fps_caps / sizeof kirby_fps_caps[0] };
+
+int kirby_fps_choice(void) {
     static int env = -1;
     if (env < 0) env = env_int("HOS_KIRBY_FPS", 0);
-    const LsSettings *s = game_settings();
-    return env == 30 || (env != 60 && s && s->kirby_frame_rate != 0);
+    if (env == 30 || env == 60 || env == 120) return env;
+    for (int i = 0; i < KIRBY_FPS_CAPS; i++)
+        if (env == kirby_fps_caps[i]) return env;
+    const int row = HOS_SETTING(kirby_frame_rate, 0);
+    if (row == 3) {   /* (the row: 0 60, 1 30, 2 120, 3 Match frame rate cap) */
+        const int cap = HOS_SETTING(kirby_fps_cap, 0);
+        return kirby_fps_caps[cap >= 0 && cap < KIRBY_FPS_CAPS ? cap : 0];
+    }
+    return row == 1 ? 30 : row == 2 ? 120 : 60;
+}
+int kirby_fps_want30(void) { return kirby_fps_choice() == 30; }
+
+static volatile int kirby_fps_rate;
+#define KIRBY_FPS_PERIOD_NS 16666666LL
+
+uint64_t kirby_fps_period(uint64_t controller, uint64_t game) {
+    const int64_t g = (int64_t)game;
+    const int rate = kirby_fps_rate;
+    if (rate <= 60 || (g != KIRBY_FPS_PERIOD_NS && g != -KIRBY_FPS_PERIOD_NS)) return game;
+    if (!controller || G32(controller + 0x60) != 2) return game;
+    return (uint64_t)(g * 60 / rate);
+}
+
+void kirby_fps_step(uint64_t controller, void *s0) {
+    const int rate = kirby_fps_rate;
+    if (rate <= 60 || !controller || G32(controller + 0x60) != 2) return;
+    float step;
+    memcpy(&step, s0, 4);
+    step *= 60.0f / (float)rate;
+    memcpy(s0, &step, 4);
 }
 
 /* The ceiling the Keep speed row holds: six vsyncs, so 10 frames a second. 4.0 would stop at 15, above the 14.5 an Intel
@@ -132,6 +163,12 @@ void kirby_fps_presented(void) {
     static int log = -1;
     if (log < 0) log = env_on("HOS_FPS_LOG");
     kirby_fps_keep_speed(kirby_fps_want_speed());
-    kirby_fps_apply(kirby_fps_want30());
+        {
+        const int choice = kirby_fps_choice();
+        kirby_fps_apply(choice == 30);
+        kirby_fps_rate = choice > 60 && kirby_wide_ok() ? choice : 0;
+    }
+    { void kirby_lod_model_presented(void); kirby_lod_model_presented(); }
+    { void kirby_far_presented(void); kirby_far_presented(); }   /* (the Distant animation row: host/kirby_far.c) */
     if (log) kirby_fps_log();
 }

@@ -10,12 +10,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* The host and the menu accept the same custom output shapes and pixel budget. The budget is 7680 x 2160's
-   pixels (a 32:9 monitor's native size, the 57-inch dual-4K picture). It was 5120 x 2880's: 7680 x 2160 is past
-   that, so the menu dropped the mode and offered 6256 x 1760, the 32:9 shape scaled to 5120 x 2160's pixels.
-   5120 x 2880 and every smaller accepted size still fit. 7680 x 4320 does not. */
+/* The host and the menu accept the same custom output shapes and pixel budget. (inhale) Up to 5120 x 2880's pixels, or
+   anything within 7680 x 4320 (8K, 6K's 6144 x 3456, a 32:9 screen's 7680 x 2160): this game's scene is drawn at that size
+   too (host/kirby_res.c kirby_scn_shape), its render targets' pool grown with it (kirby_rt_pool_bytes; upstream's game
+   holds its own pool at 900 MB, host/nn_applet.c hos_rt_pool_size), and the window, the HUD and menus are drawn at the
+   output's own size by the renderer (gpu/vk/kirby_native.h) */
 static inline int hos_output_size_valid(uint32_t w, uint32_t h) {
-    return w >= 640 && h >= 360 && (uint64_t)w * h <= 7680ULL * 2160 &&
+    return w >= 640 && h >= 360 && ((uint64_t)w * h <= 5120ULL * 2880 || (w <= 7680 && h <= 4320)) &&
            (uint64_t)w * 4 >= (uint64_t)h * 5 && (uint64_t)w * 9 <= (uint64_t)h * 48;
 }
 

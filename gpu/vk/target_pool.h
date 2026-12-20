@@ -14,7 +14,10 @@
 
 namespace mkwvk::target_pool {
 
-inline constexpr uint64_t kMinMB = 256, kMaxMB = 768;
+// (inhale) up to 3072 MB, not 768: at 7680 x 4320 one of this game's scene targets is 253 MB, so 768 held three and the
+// pool gave back 1.3 GB of images each 10 s to make them again; a twelfth of a 32 GB card's allowance is 2618 MB
+// (docs/design.md, "the render targets' pool by the PC's memory"). It still gives back under VRAM pressure
+inline constexpr uint64_t kMinMB = 256, kMaxMB = 3072;
 // How long an image waits in the pool for the next target of its shape, in presents (RX_VK_POOL_IDLE). The dead targets come
 // back to the pool every present (dead_targets.h), and a shape the game makes every frame is taken again within a present or two.
 // One that waits longer is a shape that is not coming back: the game gives each character near the camera a depth map whose side it

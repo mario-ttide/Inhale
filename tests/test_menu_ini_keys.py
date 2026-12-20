@@ -20,6 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # (the keys of 2026-11-18, main c507b98c, as players' files hold them: odd ones included, "autosave:" and "amd_anti-lag_2")
 FROZEN = {   # (a key: the value its row saves, as players' files hold them)
+    "kirby_far": "game:KIRBY",   # (inhale)
+    "kirby_fps_cap": "game:KIRBY",   # (inhale)
+    "kirby_full_lod": "game:KIRBY",   # (inhale)
+    "kirby_guess": "game:KIRBY",   # (inhale)
+    "kirby_stereo": "game:KIRBY",   # (inhale)
+    "kirby_stereo_convergence": "game:KIRBY",   # (inhale)
+    "kirby_stereo_depth": "game:KIRBY",   # (inhale)
+    "kirby_stereo_swap": "game:KIRBY",   # (inhale)
     "amd_anti-lag_2": "&opts.antilag",
     "anisotropic_filtering": "&opts.anisotropy",
     "area_name_banner": "game:AREA_NAMES",   # (new with the area names system mod's banner)
@@ -40,14 +48,15 @@ FROZEN = {   # (a key: the value its row saves, as players' files hold them)
     "crt_lines": "&opts.crt_lines",
     "damage_taken": "&opts.damage_taken",
     "debug_tools": "&opts.debug_tools",
-    "depth_of_field": "&opts.dof",   # (inhale: this game's Depth of field, gpu/vk/menu/kirby_dof.cpp)
-    "handheld_scene_size": "&opts.scene_size",   # (inhale: gpu/vk/menu/kirby_env_rows.cpp, read by host/kirby_res.c)
+    "depth_of_field": "&opts.dof",   # (inhale: this game's Depth of field, game/mods/kirby/mod.toml)
+    "handheld_scene_size": "&opts.scene_size",   # (inhale: game/mods/kirby/mod.toml, read by host/kirby_res.c)
     "kirby_dynamic_res": "&opts.kirby_dynres",   # (inhale: the same, host/kirby_res.c)
     "centre_to_front": "&opts.centre_front",     # (inhale: the same, host/nn_audio.c)
     "kirby_queue_order": "&opts.queue_order",    # (inhale: the same, host/kirby_queue.c)
     "kirby_frame_rate": "&opts.kirby_fps",       # (inhale: the same, asked every present by host/kirby_fps.c)
     "kirby_keep_speed": "&opts.kirby_keep_speed",   # (inhale: Keep speed under 20 FPS, the same)
-    "pad_per_player": "&opts.pad_per_player",   # (inhale: One controller per player, gpu/vk/menu/kirby_coop.cpp)
+    "kirby_draw_distance": "game:KIRBY",   # (inhale: Draw distance, asked at each stage file's open by host/kirby_lod.c)
+    "pad_per_player": "&opts.pad_per_player",   # (inhale: One controller per player, game/mods/kirby/mod.toml)
     "kirby_shadow_resolution": "game:KIRBY",   # (inhale: this game's Shadow resolution, new with game/mods/kirby: the
                                                # shadows mod's shadow_resolution, which it showed before, is held back here)
     "drift_correction": "&opts.input_replay_sync",

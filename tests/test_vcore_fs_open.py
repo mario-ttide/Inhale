@@ -262,7 +262,7 @@ def main():
         raise SystemExit("C++ compiler not found: " + args.cxx)
     with tempfile.TemporaryDirectory(prefix="vcore-fs-open-") as temporary:
         folder = Path(temporary)
-        (folder / "fixture.cpp").write_text(fixture, encoding="utf-8")
+        (folder / "fixture.cpp").write_text('#include <cstddef>\nint kirby_lod_redirect(const char*, char*, size_t) { return 0; }\n' + fixture, encoding="utf-8")
         exe = folder / ("fixture.exe" if os.name == "nt" else "fixture")
         subprocess.run([compiler, "-std=c++17", "-include", ENV_ON_H, "-O1", "-w", str(folder / "fixture.cpp"), "-o", str(exe)], check=True,
                        timeout=120)

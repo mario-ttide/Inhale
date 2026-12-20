@@ -40,6 +40,7 @@
 #include "vk_present_rect.h"
 #include "vk_gprof.h"
 #include "vk_texture.h"
+#include "kirby_native.h"   // (inhale) native HDR's linear picture: framegen_hdr's mode 2
 
 #include "vk_builtin_spv.h"   // (RX_VK_SHADER_DIR)
 #include "shaders/fg_copy_comp_spv.h"
@@ -1556,7 +1557,7 @@ VkImage framegen_hdr(VkCommandBuffer cmd, VkImageView src, uint32_t sw, uint32_t
     const LsSettings& s = settings_now();
     const struct { float uv[4]; float white, peak, knee, mode, contrast, exposure, pad0, pad1; } pc{
         {x0, y0, x1, y1}, (float)std::clamp(s.hdr_paper_white, 80, 500), (float)std::clamp(s.hdr_peak_brightness, 400, 10000), 0.6f,
-        pq ? 1.0f : 0.0f, std::clamp(s.hdr_contrast, 50, 200) / 100.0f, 1.0f, 0.0f, 0.0f};
+        pq ? 1.0f : kirby_native::present_linear() ? 2.0f : 0.0f, std::clamp(s.hdr_contrast, 50, 200) / 100.0f, 1.0f, 0.0f, 0.0f};
     // (the mods' output effects that take nits: the picture graded into linear nits (hdr_nits.comp, hdr_encode.comp's light
     // before PQ), their passes over it, then PQ (hdr_pq.comp). Without one, the one pass as before)
     if (fx_output_any(MKWVK_FX_STAGE_NITS, fx_present(pq))) {

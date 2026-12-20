@@ -14,6 +14,7 @@
 
 #include "vk_draw.h"
 #include "vk_shader.h"
+#include "kirby_guesser.h"   // (inhale)
 
 namespace mkwvk {
 namespace {
@@ -62,6 +63,7 @@ struct Face {
     uint32_t vs_locs = 0, fs_locs = 0;   // generic inputs read, colour outputs written
     Locations vs_in, fs_out;
     int64_t at = 0;   // (its record's place in the file)
+    bool mesh = false;   // (inhale: kirby_guesser.h's)
 };
 /// Whether a module whose variables at those locations have those types could be drawn with these attribute types (graphics_key's
 /// for vertex inputs, color_types_of's for colour targets). Only a definite difference says no: an integer type where the module
@@ -73,6 +75,7 @@ bool types_fit(const Locations& l, uint32_t locs, const uint8_t types[], int cou
         if (!(locs >> i & 1)) continue;
         const bool is_int = l.ints >> i & 1, is_signed = l.sign >> i & 1;
         switch ((Shader::AttributeType)types[i]) {
+        case Shader::AttributeType::FloatClamped:   // (inhale: a float output)
         case Shader::AttributeType::Float: if (is_int) return false; break;
         case Shader::AttributeType::SignedInt:
         case Shader::AttributeType::SignedScaled: if (!is_int || !is_signed) return false; break;
@@ -138,6 +141,11 @@ std::vector<Class> candidates(const Seen* exact, const Seen* sig, const Fits& fi
 
 } // namespace
 
+// (inhale) kirby_guesser.cpp
+std::vector<std::unique_ptr<PipeNote>> kirby_guess_pipelines(const std::vector<std::unique_ptr<PipeNote>>& notes,
+                                                             const std::vector<kirby_guess::Face>& faces, size_t* programs,
+                                                             PredictCounts* left_out);
+
 std::vector<std::unique_ptr<PipeNote>> predict_pipelines(const std::vector<std::unique_ptr<PipeNote>>& notes, size_t* programs,
                                                          PredictCounts* left_out) {
     std::unordered_map<std::pair<uint64_t, uint64_t>, Face, PairHash> faces;
@@ -151,10 +159,23 @@ std::vector<std::unique_ptr<PipeNote>> predict_pipelines(const std::vector<std::
             else if (stage == VK_SHADER_STAGE_FRAGMENT_BIT) f.fs = h, f.fs_out = spirv_locations(spirv, 3), f.fs_locs = f.fs_out.mask;
         }
         f.at = k.at;
+        f.mesh = k.mesh;   // (inhale)
         std::lock_guard lk(faces_mu);   // (program_cache_each: on several threads, in no order: the later record wins, as in file order)
         auto [it, fresh] = faces.try_emplace({k.key, k.variant}, f);
         if (!fresh && it->second.at < f.at) it->second = f;
     });
+    {   // (inhale) this fork's guesser (kirby_guesser.h) chooses from the same variants; what follows is upstream's, unused here
+        std::vector<std::pair<int64_t, kirby_guess::Face>> at;   // (in the program cache's order: the same guesses every run)
+        at.reserve(faces.size());
+        for (const auto& [pv, f] : faces)
+            at.push_back({f.at, {pv.first, pv.second, f.vs, f.fs, f.vs_in.mask, f.vs_in.ints, f.vs_in.sign, f.fs_out.mask,
+                                 f.fs_out.ints, f.fs_out.sign, f.mesh}});
+        std::sort(at.begin(), at.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::vector<kirby_guess::Face> kept;
+        kept.reserve(at.size());
+        for (const auto& a : at) kept.push_back(a.second);
+        if (kirby_guess::kOn) return kirby_guess_pipelines(notes, kept, programs, left_out);
+    }
     std::unordered_map<uint64_t, Seen> vh, vsig, fh, fsig;
     std::unordered_map<Class, const PipeNote*, ClassHash> vdonor, odonor;
     std::unordered_set<std::pair<uint64_t, uint64_t>, PairHash> noted;

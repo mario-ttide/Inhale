@@ -17,6 +17,12 @@ unsafe extern "C" {
     fn kirby_site_wide_s1(c: *mut crate::Ctx) -> c_int;
     fn kirby_site_wide_ui(c: *mut crate::Ctx) -> c_int;
     fn kirby_site_wide_effects(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_fps_x0(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_fps_x8(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_fps_x10(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_fps_step(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_lod_shape(c: *mut crate::Ctx) -> c_int;
+    fn kirby_site_lod_instanced(c: *mut crate::Ctx) -> c_int;
 }
 
 /// The stand-in host's callback for every site: nothing done.
@@ -28,6 +34,7 @@ unsafe extern "C" fn none(_: *mut crate::Ctx) -> c_int {
 macro_rules! kirby_fns {
     ($($(#[$m:meta])* $name:ident => $c:ident;)*) => {$(
         $(#[$m])*
+        #[allow(missing_docs)]
         #[must_use]
         pub fn $name() -> CSiteFn {
             #[cfg(not(feature = "fake"))]
@@ -59,4 +66,10 @@ kirby_fns! {
     wide_ui => kirby_site_wide_ui;
     /// `kirby.wideEffects`: the effect script's projection, in memory at x1, the same.
     wide_effects => kirby_site_wide_effects;
+    fps_x0 => kirby_site_fps_x0;
+    fps_x8 => kirby_site_fps_x8;
+    fps_x10 => kirby_site_fps_x10;
+    fps_step => kirby_site_fps_step;
+    lod_shape => kirby_site_lod_shape;
+    lod_instanced => kirby_site_lod_instanced;
 }

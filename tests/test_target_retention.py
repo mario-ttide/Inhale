@@ -20,7 +20,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # (tests/srccut.py: python -I leaves this folder off the path)
 from srccut import between, block   # noqa: E402
 
-RUN_ALL_ARGS = ["--cxx", "g++"]
+RUN_ALL_ARGS = ["--cxx", "clang++"]
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,7 @@ END = "    {   // (longshot) nor one whose storage another image was drawn into 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--cxx", default="g++", help="C++ compiler")
+    p.add_argument("--cxx", default="clang++", help="C++ compiler")
     a = p.parse_args()
     cxx = shutil.which(a.cxx)
     if not cxx:

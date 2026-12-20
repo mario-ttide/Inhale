@@ -32,6 +32,21 @@ pub fn callbacks() -> Vec<EngineCallback> {
         ("kirby.wideFrustum", c::wide_s1()),
         ("kirby.wideUi", c::wide_ui()),
         ("kirby.wideEffects", c::wide_effects()),
+        ("kirby.fpsPeriod0", c::fps_x0()),
+        ("kirby.fpsPeriod1", c::fps_x0()),
+        ("kirby.fpsPeriod2", c::fps_x10()),
+        ("kirby.fpsPeriod3", c::fps_x10()),
+        ("kirby.fpsPeriod4", c::fps_x10()),
+        ("kirby.fpsPeriod5", c::fps_x8()),
+        ("kirby.fpsPeriod6", c::fps_x0()),
+        ("kirby.fpsPeriod7", c::fps_x10()),
+        ("kirby.fpsPeriod8", c::fps_x10()),
+        ("kirby.fpsPeriod9", c::fps_x0()),
+        ("kirby.fpsPeriod10", c::fps_x10()),
+        ("kirby.fpsPeriod11", c::fps_x10()),
+        ("kirby.fpsStep", c::fps_step()),
+        ("kirby.lodShape", c::lod_shape()),
+        ("kirby.lodInstanced", c::lod_instanced()),
     ]
     .into_iter()
     .map(|(site, f)| EngineCallback { site, handler: Handler::C(f) })

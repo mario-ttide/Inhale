@@ -1,6 +1,7 @@
 /* nn::vi for MKW (TOTKPort's nn_vi.c is bound to its renderer and TOTK's frame pacing): the default display, one
    layer, and the display's vsync event, signaled at 60 Hz by a host thread. HDR and VRR are reported unsupported,
    so the game takes its SDR path. Frames are paced at the native NVN layer's window acquire (the end of this file). */
+#include "kirby_fps.h"   /* (inhale) */
 #include "hos.h"
 #include "../game/game.h"   /* (the game's hooks: GAME_PHASE_ACQUIRE at the window acquire, hos_vi_native_acquire) */
 #include "../gpu/vk/vk_api.h"
@@ -225,7 +226,8 @@ static ViPacing fps_refresh(void) {
     const int i = env ? 0 : HOS_SETTING(frame_rate_cap, start);
     const int custom_raw = i == CUSTOM_CAP ? HOS_SETTING(frame_rate_cap_custom, start_custom) : 0;
     const int custom = custom_raw < 30 ? 30 : custom_raw > 240 ? 240 : custom_raw;
-    const int row = env ? env : i == CUSTOM_CAP ? custom : i >= FIRST_CAP && i <= LAST_CAP ? caps[i - FIRST_CAP] : 60;
+    const int base_row = env ? env : i == CUSTOM_CAP ? custom : i >= FIRST_CAP && i <= LAST_CAP ? caps[i - FIRST_CAP] : 60;
+    const int row = (!env && kirby_wide_ok() && kirby_fps_choice() > 60) ? fps_of(kirby_fps_choice()) : base_row;   /* (inhale) */
     int v = row, movie = 0;
     /* (issue #73: while a movie's player is updating, pace at FPS_MOVIE even at the console's cap: its pictures come one
        per update and the updates follow the frame loop, so a 60 fps loop undersupplies a 59.95-picture-second movie.

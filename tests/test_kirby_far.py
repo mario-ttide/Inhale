@@ -79,7 +79,7 @@ def main():
         'printf("%%d\\n", %s(&c));' % fn for _, fn, _ in calls))
     with tempfile.TemporaryDirectory(prefix="kirby-far-") as tmp:
         src, exe = Path(tmp) / "far.c", Path(tmp) / "far.exe"
-        src.write_text("\n".join(fixture) + "\n", encoding="utf-8")
+        src.write_text('int kirby_far_reach = 1;\n' + "\n".join(fixture) + "\n", encoding="utf-8")
         subprocess.run([args.cc, "-std=c11", "-Wall", "-Werror", str(src), "-o", str(exe)], check=True)
         got = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
     for (site, fn, answer), g in zip(calls, got):
