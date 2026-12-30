@@ -6,7 +6,8 @@
 //! ```text
 //! gfx/**/*.bfres.cmp   the models: their materials' shaders, a BNSH each (about 44500 programs)
 //! ptcl/**/*.ptcl.cmp   the particle sets, BNSHs inside (about 8600)
-//! lyt/**/*.arc.cmp     the layouts: SARCs, a BNSH in some of their files (about 1000)
+//! lyt/**/*.arc.cmp     the layouts and wipes: SARCs, a BNSH in some of their files (about 1000)
+//! lyt/**/*.arc.cmpbin  the same wrapper and contents, including programs found only here
 //! shader/**/*.bfsha    the screen passes: an FSHA, a BNSH inside (46)
 //! ndsr/*.ndsr          a network (NDSR) in another layout than upstream's: [`ndsr_programs`] (3 graphics, 30 compute)
 //! image.bin            the executable's own three BNSHs: the layouts' common programs (58), which no file holds
@@ -29,9 +30,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// The data romfs's folders the census reads.
 pub const READS: [&str; 5] = ["gfx", "lyt", "ptcl", "shader", "ndsr"];
 /// The files there that hold shaders.
-pub const SUFFIXES: [&str; 5] = [".bfres.cmp", ".ptcl.cmp", ".arc.cmp", ".bfsha", ".ndsr"];
+pub const SUFFIXES: [&str; 6] = [".bfres.cmp", ".ptcl.cmp", ".arc.cmp", ".arc.cmpbin", ".bfsha", ".ndsr"];
 /// The recipe of the list ([`crate::cache`]): another makes it again.
-const RECIPE: &str = "kirby census 1";
+const RECIPE: &str = "kirby census 2";
 
 /// This game's NDSR: u16 +0x0e the item count, the items from +0x10 (upstream's: u32 +0x0c, from +0x14), each {u32
 /// offset from the NDSR, u32 bytes << 4 | type}, typed as upstream's: 0 / 3 / 6 a vertex / fragment / compute control
@@ -410,6 +411,20 @@ mod tests {
         let first: Vec<u8> = c.programs.iter().map(|p| c.stages[p[0] as usize].2[0x20]).collect();
         assert_eq!(first, vec![1, 3, 5, 7, 42, 40, 10]);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn layout_cmpbin_archives_contribute_their_unique_programs() {
+        let archive = sarc(&[wrap_stored(&bnsh(&[VS_FS, &[(8, 0, 1), (40, 1, 3)]]))]);
+        let romfs = Memory::default()
+            .with("lyt/Menu/Parts.arc.cmp", wrap_stored(&sarc(&[bnsh(&[VS_FS])])))
+            .with("lyt/Wipe/Body.arc.cmpbin", wrap_stored(&archive))
+            .with("lyt/Other.cmpbin", wrap_stored(&bnsh(&[&[(48, 5, 4)]])));
+        let c = census(&romfs, None, 2).unwrap();
+        assert!(c.skipped.is_empty());
+        assert_eq!(c.programs.len(), 2, "missing the program unique to the .arc.cmpbin");
+        assert_eq!(c.stages.len(), 3);
+        assert!(c.stages.iter().any(|(_, stage, control, _)| *stage == 1 && control[0x20] == 3));
     }
 
     #[test]

@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 const DIRS: [&str; 3] = ["eden", "sirit", "compat"];
 const FILES: [&str; 3] = ["vk_shader.cpp", "vk_bank.cpp", "vk_state.h"];
 /// (inhale) This fork's headers vk_shader.cpp includes, which change what is translated (the geometry stage, the
-/// device's 8- and 16-bit integers): after [`FILES`], where the tree has them.
-const INHALE_FILES: [&str; 2] = ["geometry_stage_inhale.h", "shader_caps_inhale.h"];
+/// device's 8- and 16-bit integers and texture replay): after [`FILES`], where the tree has them.
+const INHALE_FILES: [&str; 3] = ["geometry_stage_inhale.h", "shader_caps_inhale.h", "kirby_texture_variants.h"];
 const C_FAMILY: [&str; 9] = [".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inc", ".inl"];
 /// Before a normal form in the hash, so it is never taken for a file's bytes.
 const NORMAL_TAG: &[u8] = b"\0tokens 1\0";
@@ -255,6 +255,22 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_only_the_texture_replay_header_changes_the_shader_stamp() {
+        let vk = std::env::temp_dir().join(format!("inhale-texture-stamp-{}", std::process::id()));
+        std::fs::create_dir(&vk).unwrap();
+        for f in FILES {
+            std::fs::write(vk.join(f), b"").unwrap();
+        }
+        let header = vk.join("kirby_texture_variants.h");
+        std::fs::write(&header, b"int a = 1;").unwrap();
+        let before = stamp(&vk).unwrap();
+        std::fs::write(&header, b"int a = 2;").unwrap();
+        let after = stamp(&vk).unwrap();
+        std::fs::remove_dir_all(&vk).unwrap();
+        assert_ne!(before, after);
+    }
 
     #[test]
     fn comments_and_spacing_leave_the_tokens_as_they_are() {

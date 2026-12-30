@@ -508,13 +508,20 @@ struct Forced {
     uint32_t lo = 0, hi = 0;   // c0's texture and image handles (the program's layout)
     std::vector<std::pair<uint32_t, uint8_t>> asked;   // (handle, 0: its type / 1: whether its format is integer), in order
     std::map<std::pair<uint32_t, uint8_t>, uint8_t> want;
+    std::vector<uint8_t>* graphics_questions = nullptr;  // (inhale) record the recovered answers in translation order
+    bool handles(uint32_t handle, uint8_t kind) const {  // (inhale) only selected graphics tokens override live reads
+        return handle && (!graphics_questions || want.contains({handle, kind}));
+    }
     uint8_t answer(uint32_t handle, uint8_t kind, uint8_t plain) {
         const std::pair<uint32_t, uint8_t> q{handle, kind};
         if (std::find(asked.begin(), asked.end(), q) == asked.end()) asked.push_back(q);
         const auto it = want.find(q);
-        return it != want.end() ? it->second : plain;
+        const uint8_t result = it != want.end() ? it->second : plain;
+        if (graphics_questions) graphics_questions->push_back(result);
+        return result;
     }
 };
+#include "kirby_texture_variants.h"  // (inhale) state records with more texture questions than fit
 thread_local Forced* forced = nullptr;
 thread_local std::vector<std::vector<uint32_t>>* seed_capture = nullptr;   // (the translation's SPIR-V, kept here and not on disk)
 
@@ -566,6 +573,10 @@ public:
         }
         if (forced && index == 0 && nvn.stage == 5 && offset >= forced->lo && offset < forced->hi && !(offset & 7))
             return 0x8000 | offset;   // (a slot's token: nothing is bound in the seed)
+        if (forced && forced->graphics_questions && index == 2) {  // (inhale) only the requested direct c2 slots
+            const uint32_t token = kirby_texture_token(nvn.stage, offset);
+            if (token && forced->want.contains({token, 1})) return token;
+        }
         if (index == 0 || index == 2) return driver_bank_word(s, (int)index, nvn.stage, offset);
         if (index >= 3 && index < 3 + 16) {
             const nvn_p_bind_buf& u = s.ubo[nvn.stage][index - 3];
@@ -577,7 +588,7 @@ public:
     }
     Shader::TextureType ReadTextureType(u32 handle) override {
         texture_questions++;
-        if (forced && handle) return (Shader::TextureType)forced->answer(handle, 0, (uint8_t)Shader::TextureType::Color2D);
+        if (forced && forced->handles(handle, 0)) return (Shader::TextureType)forced->answer(handle, 0, (uint8_t)Shader::TextureType::Color2D);
         return static_cast<Shader::TextureType>(question_answer(static_cast<uint8_t>(handle_texture_type(handle))));
     }
     Shader::TexturePixelFormat ReadTexturePixelFormat(u32) override {
@@ -585,7 +596,7 @@ public:
     }
     bool IsTexturePixelFormatInteger(u32 handle) override {
         texture_questions++;
-        if (forced && handle) return forced->answer(handle, 1, 0) != 0;
+        if (forced && forced->handles(handle, 1)) return forced->answer(handle, 1, 0) != 0;
         return question_answer(handle_is_integer(handle) ? 1 : 0) != 0;
     }
     int texture_questions = 0;   // (the variant then depends on the bound textures: Program::answers)
@@ -2876,7 +2887,8 @@ std::unique_ptr<Program> seed_program_of(const uint64_t code[3], bool mesh, cons
 /// (seed_variant_of, seed_plain_of) the variant translated with the questions and answers given, or with none: nothing bound, each
 /// slot answers what its instruction declares (as seed_translate's program), and the questions asked are noted
 static const Program* seed_variant_made(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8],
-                                        const std::vector<uint8_t>* questions, const std::vector<Program::Answer>* answers) {
+                                        const std::vector<uint8_t>* questions, const std::vector<Program::Answer>* answers,
+                                        uint64_t recover = 0) {  // (inhale) a variant whose answers did not fit
     const SeedStage* by_stage[8]{};
     const int want[3] = {mesh ? 7 : 0, 1, mesh ? 6 : 2};   // (inhale) a graphics program's third: its geometry stage
     for (int k = 0; k < 3; k++) {
@@ -2906,22 +2918,62 @@ static const Program* seed_variant_made(const uint64_t code[3], bool mesh, const
     p->fallback = mesh && dev.uses_mesh_fallback(by_stage[6] != nullptr);
     p->mesh = mesh && !p->fallback;
     p->codes[0] = code[0], p->codes[1] = code[1], p->codes[2] = code[2];
-    if (questions) questions_in = questions, questions_at = 0, answers_in = answers;
-    struct Reset { ~Reset() { questions_in = nullptr, answers_in = nullptr; } } reset;
-    if (mesh) translate_mesh_into(*p, *blank, by_stage[6] ? &code_of[6] : nullptr, code_of[7], nullptr, fs, color_types);
-    else translate_into(*p, *blank, &code_of[0], fs, nullptr, color_types, false, geometry_code(by_stage[2] ? &code_of[2] : nullptr));   // (inhale)
-    if (p->failed) {
-        for (Stage& st : p->stages)
+    // (inhale) Translate again from the actual descriptors. Leave answers_in unset so the translated
+    // stages themselves must produce the wanted variant. Keep speculative SPIR-V off disk.
+    Forced attempt;
+    std::vector<std::vector<uint32_t>> kept;
+    struct Reset { ~Reset() { questions_in = nullptr, answers_in = nullptr, forced = nullptr, seed_capture = nullptr; } } reset;
+    const auto release = [](Program& candidate) {
+        for (Stage& st : candidate.stages)
             if (st.module) vkDestroyShaderModule(dev.device, st.module, nullptr);
+    };
+    const auto graphics = [&](Program& candidate) {
+        translate_into(candidate, *blank, &code_of[0], fs, nullptr, color_types, false, geometry_code(by_stage[2] ? &code_of[2] : nullptr));
+    };
+    bool translated = false;
+    if (recover) {
+        const Program* plain = program_find_plain(p->key);
+        if (plain && portable_variant(*plain) == recover) return plain;
+        seed_capture = &kept;
+        // (inhale) A warm cache may hold only a typed variant. Keep the unbound trial private:
+        // publishing it without its SPIR-V would hide a later record needing that very variant.
+        std::unique_ptr<Program> trial;
+        if (!plain || std::any_of(plain->answers.begin(), plain->answers.end(), [](const auto& a) { return a.type & 0x80; })) {
+            trial = std::make_unique<Program>();
+            trial->key = p->key;
+            trial->curve = p->curve;
+            std::memcpy(trial->codes, p->codes, sizeof p->codes);
+            graphics(*trial);
+            if (trial->failed) {
+                release(*trial);
+                return nullptr;
+            }
+            plain = trial.get();
+            if (portable_variant(*plain) == recover) p = std::move(trial), translated = true;
+        }
+        if (!translated) {
+            const bool found = kirby_integer_textures(*plain, recover, attempt);
+            if (trial) release(*trial);
+            if (!found) return nullptr;
+            kept.clear();
+            attempt.graphics_questions = &p->questions;
+            forced = &attempt;
+        }
+    }
+    if (questions) questions_in = questions, questions_at = 0, answers_in = answers;
+    if (mesh) translate_mesh_into(*p, *blank, by_stage[6] ? &code_of[6] : nullptr, code_of[7], nullptr, fs, color_types);
+    else if (!translated) graphics(*p);   // (inhale) the trial itself can be the requested variant
+    if (p->failed || (recover && portable_variant(*p) != recover)) {  // (inhale) disregard an unconfirmed guess
+        release(*p);
         return nullptr;
     }
+    if (recover) program_cache_save(*p, kept);
     std::lock_guard lk(shader_mu);
     auto& variants = programs[p->key];
     for (auto& v : variants)
         if (v->variant == p->variant && v->mesh == p->mesh && v->fallback == p->fallback && v->ready.load(std::memory_order_acquire) &&
             !v->failed) {
-            for (Stage& st : p->stages)
-                if (st.module) vkDestroyShaderModule(dev.device, st.module, nullptr);
+            release(*p);
             return v.get();
         }
     variants.push_back(std::move(p));
@@ -2933,6 +2985,12 @@ const Program* seed_variant_of(const uint64_t code[3], bool mesh, const uint32_t
 }
 const Program* seed_plain_of(const uint64_t code[3], bool mesh, const uint32_t attributes[16], const uint8_t color_types[8]) {
     return seed_variant_made(code, mesh, attributes, color_types, nullptr, nullptr);
+}
+
+// (inhale) Only a recorded vertex/fragment pair with no stored answers reaches here.
+const Program* seed_integer_variant_of(const uint64_t code[3], const uint32_t attributes[16],
+                                       const uint8_t color_types[8], uint64_t variant) {
+    return seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, variant);
 }
 
 const Program* program_find_portable(uint64_t key, uint64_t variant) {

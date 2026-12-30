@@ -64,8 +64,17 @@ def body(text, marker):
 
 
 def stamped_files():
-    # (inhale) and this fork's two after them (shader_stamp.rs INHALE_FILES)
-    return ["vk_shader.cpp", "vk_bank.cpp", "vk_state.h", "geometry_stage_inhale.h", "shader_caps_inhale.h"]
+    # (inhale) Check this list against what the builder actually includes, too.
+    inputs = ["vk_shader.cpp", "vk_bank.cpp", "vk_state.h", "geometry_stage_inhale.h", "shader_caps_inhale.h",
+              "kirby_texture_variants.h"]
+    stamp = code((ROOT / "builder/crates/build-compile/src/generated/shader_stamp.rs").read_text(encoding="utf-8"))
+    actual = []
+    for group in ("FILES", "INHALE_FILES"):
+        files = re.search(r"const\s+" + group + r"\s*:[^=]+?=\s*\[([^]]*)\]", stamp)
+        need(files, "cannot find the translator stamp's " + group)
+        actual.extend(re.findall(r'"([^"]+)"', files.group(1)))
+    need(actual == inputs, "translator inputs differ from shader_stamp.rs: %s" % actual)
+    return inputs
 
 
 def asserts():

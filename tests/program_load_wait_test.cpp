@@ -47,7 +47,11 @@ bool pipe_note_at(FILE*, unsigned, PipeNote*) {
 }
 std::vector<uint64_t> deferred_keys;
 void pipeline_defer(unsigned key) { deferred_keys.push_back(key); }
-bool pipeline_keep_ready(unsigned, VkPipeline, const Program* = nullptr) { return true; }   template <class P> bool note_key_holds(const P&, const PipeNote&) { return true; }   // (every note's key holds here)
+bool pipeline_keep_ready(unsigned, VkPipeline, const Program&, const PipeNote&) { return true; }
+bool pipeline_ready_for(unsigned key, const Program& p, const PipeNote&) {
+    return p.key == 61 && key == 2;  // (inhale) the first note has already supplied the second's active streams
+}
+template <class P> bool note_key_holds(const P&, const PipeNote&) { return true; }   // (every note's key holds here)
 std::atomic<int> probes{0};
 struct {
     VkPipeline graphics(const Program&, const PipeNote&) {
@@ -69,7 +73,7 @@ void load_work(LoadJob& job) {
         p->key = key;
         size_t built = 0, left = 0;   // (load_work's: whether the program's modules may go once its notes are built)
 #include "load_graphics_notes.inc"
-        (void)built, (void)left;
+        if (key == 61) CHECK(built == 2 && left == 0);
         job.made.push_back({key, std::move(p)});
     }
     CHECK(bytes == (reads.load() - reads_before) * (int64_t)sizeof(PipeNote));
@@ -180,6 +184,10 @@ int main() {
     finish_read.join();
     CHECK(reads == before + 1 && probes == 3 && census.load_pipes_deferred == 9);
     CHECK(deferred_keys == std::vector<uint64_t>({1, 2, 1, 2, 2, 1, 2, 1, 2}));
+    // Two raw keys can describe the same active streams. Do not ask the driver for the second handle.
+    auto f = queue_job(6, {61});
+    worker_takes(f);
+    CHECK(probes == 4 && census.load_pipes_deferred == 9);
     std::printf("program_load_wait: ok\n");
     return 0;
 }

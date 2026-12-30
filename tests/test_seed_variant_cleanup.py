@@ -37,7 +37,7 @@ class SeedVariantCleanupTests(unittest.TestCase):
         source = SOURCE.read_text(encoding='utf-8')
         # (seed_variant_of hands its questions and answers to seed_variant_made, which seed_plain_of shares: both)
         markers = ['static const Program* seed_variant_made('] if 'seed_variant_made(' in source else []
-        function = '\n\n'.join(block(source, m) for m in markers + ['const Program* seed_variant_of('])
+        function = '\n\n'.join(block(source, m) for m in markers + ['const Program* seed_variant_of(', 'const Program* seed_plain_of('])
         (directory / 'seed_function.inc').write_text(function, encoding='utf-8')
         cls.executable = directory / 'check.exe'
         fixture = ROOT / 'tests/seed_variant_cleanup_test.cpp'
@@ -66,6 +66,11 @@ class SeedVariantCleanupTests(unittest.TestCase):
 
     def test_success_retains_modules_in_cache(self):
         self.run_case('success')
+
+    def test_overflow_replay_caches_only_a_confirmed_translation(self):
+        for case in ('success', 'failure', 'mismatch', 'no_cache', 'typed_first', 'unsupported', 'exact_base', 'unbound_failed'):
+            with self.subTest(case=case):
+                self.run_case('overflow_' + case)
 
     def test_duplicate_destroys_only_temporary_modules(self):
         self.run_case('duplicate')

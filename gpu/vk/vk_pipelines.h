@@ -43,7 +43,9 @@ VkPipeline compute_pipeline_from_caches(const Program& p);
 VkPipeline compute_pipeline_by_module_id(const Program& p, const uint8_t* id, uint32_t size);
 /// A pipeline made ahead of its first draw: the draw's lookup takes it (graphics_pipeline). False: that key has one already,
 /// and pl is destroyed
-bool pipeline_keep_ready(uint64_t key, VkPipeline pl, const Program* built_for = nullptr);   // (inhale) built_for: graphics_pipeline
+// (inhale) Each program object keeps its own handle, even for the same set of active streams.
+bool pipeline_keep_ready(uint64_t key, VkPipeline pl, const Program& built_for, const PipeNote& note);
+bool pipeline_ready_for(uint64_t key, const Program& p, const PipeNote& note);   // (inhale) skip an equivalent cache probe
 /// Whether a note's key is the one this build makes of it from p (pipeline_key): a note is kept across a translator change, and
 /// one whose key is another's is not built under it (vk_draw.cpp)
 bool note_key_holds(const Program& p, const PipeNote& n);

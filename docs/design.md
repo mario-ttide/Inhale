@@ -4096,3 +4096,61 @@ before (`Some(Game)` for `None`) and passes after. Each of the gate, the staging
 `RomfsDir::None`, undone, fails one of them. `cargo test -p build-driver` and `-p inhale-builder` pass. **Not
 checked.** A build from the real .nup, the game started without it, the launcher's window (its gate is the check the
 second test runs).
+
+### 2026-12-30 - Preparing the missing shader and recorded pipelines
+
+With the shipped list, preparation missed one shader translation and 50 recorded graphics states.
+A separate first-use wait showed up even for states that had been prepared.
+
+- **Branch capture and lowering.** A relative BRA uses two low bits of the displacement field for its mode.
+  The old decoder counted BRA.U's mode as one more byte, so the target failed alignment. The capture and the
+  lowering now share a signed displacement decoder. CALL and BSSY retain their own encodings. After a computed
+  branch, a branch back to itself ends capture only if both predicates are unconditional.
+- **The census.** The layout archives ending in `.arc.cmpbin` use the same wrapper as `.arc.cmp`. The previously
+  omitted files supplied 36 more distinct stages and 57 more programs in one local build. Four of those stages
+  account for six graphics records. The census recipe changed to rebuild the list once.
+- **Recorded texture variants.** A version 2 state with too many texture questions stores its variant but neither
+  list. The 44 outstanding records requested 13 variants across 11 programs. For those vertex and fragment pairs,
+  a run of one to four direct c2 slots had integer formats. Fully specified records go first. If the variant is
+  still missing, try the eligible runs on the unbound program's descriptors, once per program and variant.
+  An already typed or absent base can be translated with nothing bound. Translate with the selected slots,
+  keeping the generated code in memory. The actual descriptors must produce the recorded variant before the
+  translation can be saved or used. If a trial needs a new unbound base, its modules stay private until the
+  requested variant is confirmed. Unknown combinations still count as missing. The list format stays the same.
+- **Ready pipelines.** In one attack, three states differed from the prepared ones only in the instance divisor
+  left behind on a stream the vertex shader never reads. Those bindings are absent from `build_graphics`.
+  The load-at-create cache now ignores divisors on unused streams in memory. A match still requires the
+  same program object, including in the diagnostic fast path. Two owners can keep two handles. A replay
+  records the key of a handle it took, so it can find it again after other draws or a change of replay thread.
+  When the next note would use an equivalent handle already held for that object, the loader skips the
+  driver call. Cold or deferred probes cannot satisfy the check. The original keys still identify disk
+  records, deferred states and predictions.
+
+**Checked locally.** On an RTX 5080, Windows, with separate empty Inhale caches, a shared driver cache and
+`dev prepare --compile-shaders most`, the original prepared 54,264 shader programs with one failure and noted
+10,124 of 10,174 shipped graphics states. With these changes all 54,321 programs translated and all 10,174
+states were noted. The driver built 9,781 distinct noted graphics pipelines (previously 9,732) and the same
+378 compute pipelines. Both recovered variants also present in a separate play cache matched its compiled
+SPIR-V for both stages. All 11,951 graphics records from the shipped list and one local recording together
+were prepared in a separate replay. These are counts for specific inputs. A route or setting can introduce
+other states, and a frame can stall even when all of its pipelines are already compiled.
+
+On the same Windows PC, two runs of a scripted attack used the shipped list without the player's recording.
+The original renderer waited for three pipelines for 8.38 ms in frame 2,501. With the change it waited for
+none. The renderer's frame interval went from 27.54 to 18.25 ms. The host's present returns were already
+16.63 ms apart in the original and were 16.69 ms apart in the second run. The two intervals are measured
+at different points in the frame and do not establish an improvement on the display.
+
+With a previously warmed, expanded cache, neither build waited for pipelines during the attack or a separate
+walk (frames 900 through 4,860, about 60 frames per second in all four runs). For the attack the two runs
+loaded 2,092 jobs each at program creation and kept 9,435 and 3,968 graphics pipelines respectively. For
+the walk both loaded 2,046 jobs and kept 9,376 and 3,928. This is a count of retained handles. The longest
+interval during the level transition was shorter in one comparison and longer in the other.
+
+The prepared list does not cover every route. A separate play session added 107 distinct graphics notes
+in its first 21 minutes. The renderer still reported waits. This session had no matching baseline run.
+
+On a Windows integrated RDNA 2 GPU, the same preparation noted 10,174 of 10,174 shipped graphics states.
+The driver built 9,781 distinct noted graphics pipelines and 258 compute pipelines. The original reported
+31 outstanding translations and the new run reported 30. All 30 belong to the network the renderer already
+leaves out on that device. Its device policy is unchanged.

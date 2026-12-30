@@ -48,8 +48,8 @@ def check_load_work():
     for needle, why in (
             ("if (built && !left && drop_loaded_modules_on()) census.load_modules_dropped += (int64_t)program_cache_drop_loaded(*p);",
              "load_work does not let a loaded program's modules go once its noted pipelines are built"),
-            # (inhale) pipeline_keep_ready takes the program it is built for here (its built_for, &*p)
-            ("census.load_pipes += pipeline_keep_ready(n.key, pl, &*p), built++;", "a built noted pipeline is not counted"),
+            # (inhale) pipeline_keep_ready takes the program and the matching note.
+            ("census.load_pipes += pipeline_keep_ready(n.key, pl, *p, *note), built++;", "a built noted pipeline is not counted"),
             ("else census.load_pipes_cold++, left++;", "a cold noted pipeline does not keep the modules"),
             ("census.load_pipes_deferred++, left++;", "a noted pipeline deferred to its draw does not keep the modules"),
             ("if (!pipe_note_at(notes_in, n.at, note.get())) { left++; continue; }", "a note that did not read does not keep them"),

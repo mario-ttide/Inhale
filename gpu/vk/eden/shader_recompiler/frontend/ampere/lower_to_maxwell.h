@@ -32,6 +32,17 @@ struct Instruction {
     }
 };
 static_assert(sizeof(Instruction) == 16);
+
+// (inhale) In a relative BRA, bits 32:33 select BRA, BRA.U, BRA.DIV or BRA.CONV.
+// They are mode bits even for a backward jump. Keep the remaining alignment checks on the target.
+// CALL.REL and BSSY use their own encodings.
+inline s64 RelativeBranchOffset(const Instruction& insn) {
+    const u32 op = insn.Bits(0, 12);
+    if (op == 0x945) return static_cast<s32>(insn.words[1]);
+    const u64 raw = insn.words[1] | (u64{insn.words[2] & 0x3ffff} << 32);
+    const u64 offset = op == 0x947 ? raw & ~u64{3} : raw;
+    return static_cast<s64>(offset << 14) >> 14;
+}
 } // namespace Shader::Ampere
 #include "shader_recompiler/frontend/ampere/geometry_inhale.h"   // (inhale) the geometry stage, which upstream does not lower
 namespace Shader::Ampere {
@@ -3478,9 +3489,7 @@ inline LoweredProgram LowerToMaxwellWith(std::span<const Instruction> code, u32 
             } else if (insn.Bits(87, 4) != 7) {
                 return fail(index, "native extra branch condition");
             }
-            const u64 raw = insn.words[1] | (u64{insn.words[2] & 0x3ffff} << 32);
-            const s64 relative = static_cast<s64>(raw << 14) >> 14;
-            const s64 target = s64{index} * 16 + 16 + relative;
+            const s64 target = s64{index} * 16 + 16 + RelativeBranchOffset(insn); // (inhale) BRA mode bits
             if (target < 0 || target % 16) return fail(index, "native branch destination alignment");
             relocations.push_back({static_cast<u32>(result.instructions.size()), target / 16});
             emit(0xe24000000000000fULL | branch_predicate);

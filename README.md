@@ -136,10 +136,10 @@ On Linux the AppImage takes `--cli <arguments>` (the builder itself, such as `--
 The window that earlier versions opened first (Inhale Builder's own, made in Python) is gone: the builder's windows do
 its work. A game shortcut it made keeps working.
 
-**The first start takes longer.** Before the title screen it prepares the game's shaders and pipelines (about half a
-minute on a 12-core PC), so play does not stutter while they compile. Later starts reuse them. A new version of Inhale
-can prepare them again once, and so can a start after the shaders kept were lost (a laptop's other GPU, a start closed
-while it prepared).
+**The first start takes longer.** Before the title screen, Inhale prepares the game's shaders and pipelines.
+This now includes shaders from more layout archives and variants for effects that use integer textures. Later starts
+reuse the results. A new combination of effects and graphics settings can still cause a pause the first time it
+appears. Inhale may need to prepare the shaders again after an update, a change of GPU or an interrupted start.
 
 The **Insert** key opens Inhale's own menu in the game (graphics, frame generation, controls). **Graphics, Detail,
 Depth of field** turns the game's depth of field off or on at once. **Graphics, Detail, Shadow resolution** sets the

@@ -224,6 +224,9 @@ const Program* seed_plain_of(const uint64_t code[3], bool mesh, const uint32_t a
 /// (longshot) That variant if it is loaded and ready: every slot answering the type its instruction declares. Its own variant is
 /// the hash of those answers, not 0, so program_find_portable(key, 0) does not find it (state_list_prepare looks here first)
 const Program* program_find_plain(uint64_t key);
+// (inhale) A recorded integer texture variant whose answer lists did not fit.
+const Program* seed_integer_variant_of(const uint64_t code[3], const uint32_t attributes[16],
+                                       const uint8_t color_types[8], uint64_t variant);
 /// The NVN stages of the bound program, for logs (stage field of each control section)
 void log_program_stages(const NvnState& s, const char* why);
 Shader::AttributeType attribute_type_of(uint32_t vattr);

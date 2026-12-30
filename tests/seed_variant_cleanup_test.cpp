@@ -1,5 +1,6 @@
 // Execute the complete production function and actual owners. Only translation
 // (which needs the recompiler) and Vulkan calls are replaced with synthetic data.
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -65,10 +66,37 @@ std::unordered_map<uint64_t, std::vector<std::unique_ptr<Program>>> programs;
 bool translation_fails = false, null_only = false;
 unsigned graphics_calls = 0, mesh_calls = 0;
 
+// (inhale) A synthetic overflow variant. Real descriptor selection is covered separately.
+struct Forced { std::vector<uint8_t>* graphics_questions = nullptr; };
+thread_local Forced* forced = nullptr;
+thread_local std::vector<std::vector<uint32_t>>* seed_capture = nullptr;
+Program base, warm;
+const Program* loaded = &base;
+unsigned plain_calls = 0, writes = 0;
+const Program* program_find_plain(uint64_t key) { CHECK(key == 31); return loaded; }
+const Program* seed_plain_of(const uint64_t*, bool, const uint32_t*, const uint8_t*);
+bool kirby_integer_textures(const Program& p, uint64_t wanted, Forced&) { CHECK(p.variant == 1); return wanted != 97; }
+uint64_t portable_variant(const Program& p) { return p.variant; }
+void program_cache_save(const Program& p, const std::vector<std::vector<uint32_t>>& blobs) {
+    CHECK(!p.failed && (p.variant == 99 || p.variant == 1) && blobs.size() == 1 && blobs[0][0] == 123);
+    ++writes;
+}
+
 void synthetic_translation(Program& p, const NvnState& s, unsigned modules) {
     CHECK(s.nvattr == 16 && s.vattr[0] == 12);
-    CHECK(questions_in && questions_in->size() == 1 && (*questions_in)[0] == 4);
-    CHECK(answers_in && answers_in->size() == 1 && (*answers_in)[0].type == 2);
+    const bool unbound = !forced && !questions_in;
+    if (unbound) {
+        ++plain_calls;
+        CHECK(seed_capture && !answers_in && p.key == 31 && p.codes[0] == 42 && p.codes[1] == 43);
+        seed_capture->push_back({123});
+    } else if (forced) {
+        CHECK(!questions_in && !answers_in && seed_capture && forced->graphics_questions == &p.questions);
+        seed_capture->push_back({123});
+    } else {
+        CHECK(!seed_capture);
+        CHECK(questions_in && questions_in->size() == 1 && (*questions_in)[0] == 4);
+        CHECK(answers_in && answers_in->size() == 1 && (*answers_in)[0].type == 2);
+    }
     CHECK(questions_at == 0);
     for (unsigned i = 0; i < modules; ++i) {
         Stage stage;
@@ -77,12 +105,12 @@ void synthetic_translation(Program& p, const NvnState& s, unsigned modules) {
     }
     // Failed translation can also leave a stage with no module.
     p.stages.emplace_back();
-    p.variant = 99;
+    p.variant = unbound ? 1 : 99;
     p.failed = translation_fails;
     p.ready = true;
 }
 void translate_into(Program& p, const NvnState& s, const Code*, const Code*, const Code*, const uint8_t*, bool, const Code*) {
-    ++graphics_calls;
+    if (forced || questions_in) ++graphics_calls;
     synthetic_translation(p, s, 1);
 }
 void translate_mesh_into(Program& p, const NvnState& s, const Code*, const Code&, const Code*, const Code*, const uint8_t*) {
@@ -108,7 +136,53 @@ int main(int argc, char** argv) {
     const uint8_t color_types[8]{};
     const std::vector<uint8_t> questions{4};
     const std::vector<Program::Answer> answers{{0, 0, 2, false}};
+    if (name.starts_with("overflow_")) {
+        base.variant = 1;
+        warm.answers.push_back({0, 0, 0x82, false});
+        if (name == "overflow_no_cache") loaded = nullptr;
+        if (name == "overflow_typed_first" || name == "overflow_unsupported") loaded = &warm;
+        if (name == "overflow_unsupported") {
+            for (int attempt = 0; attempt < 2; ++attempt) {
+                CHECK(!seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, 97));
+                CHECK(!forced && !seed_capture && !writes && !graphics_calls && programs.empty());
+                CHECK(created == releases);
+            }
+            return 0;
+        }
+        if (name == "overflow_exact_base") {
+            loaded = nullptr;
+            const auto* exact = seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, 1);
+            CHECK(exact && exact->variant == 1 && programs.at(31).front().get() == exact);
+            CHECK(!seed_capture && !forced && writes == 1 && !graphics_calls && created == 1 && releases == 0);
+            return 0;
+        }
+        if (name == "overflow_unbound_failed") {
+            loaded = nullptr;
+            translation_fails = true;
+            CHECK(!seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, 99));
+            CHECK(!seed_capture && !forced && !writes && !graphics_calls && created == 1 && releases == 1 && programs.empty());
+            return 0;
+        }
+        const bool mismatch = name == "overflow_mismatch";
+        translation_fails = name == "overflow_failure";
+        const auto* p = seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, mismatch ? 98 : 99);
+        CHECK(!questions_in && !answers_in && !forced && !seed_capture);
+        CHECK(plain_calls == unsigned(loaded != &base) && graphics_calls == 1 && created == 1 + plain_calls);
+        if (mismatch || translation_fails) {
+            CHECK(!p && programs.empty() && releases == 1 && writes == 0);
+        } else {
+            CHECK(p && programs.at(31).size() == 1 && programs.at(31).front().get() == p && releases == plain_calls && writes == 1);
+            if (loaded == &warm) {
+                // A later unbound record must persist, even after a different variant was recovered.
+                const auto* exact = seed_variant_made(code, false, attributes, color_types, nullptr, nullptr, 1);
+                CHECK(exact && exact->variant == 1 && programs.at(31).size() == 2 && writes == 2);
+                CHECK(created == 3 && releases == 1 && !seed_capture && !forced);
+            }
+        }
+        return 0;
+    }
     const auto* result = seed_variant_of(code, mesh, attributes, color_types, questions, answers);
+    CHECK(!forced && !seed_capture && !writes);
     CHECK(questions_in == nullptr && answers_in == nullptr);
     CHECK(graphics_calls == (mesh ? 0u : 1u) && mesh_calls == (mesh ? 1u : 0u));
     if (translation_fails) {

@@ -96,6 +96,7 @@
 #include "kirby_post.h"   // (inhale) the Depth of field row
 #include "kirby_reshade.h"   // (inhale) ReShade on this game's scene
 #include "kirby_route.h"   // (inhale) the FPS counter footer's record for this game
+#include "kirby_ready.h"   // (inhale) match prepared pipelines by active streams and owner
 #include "kirby_upscale.h"   // (inhale) the stand-in for this game's upscale network
 #include "kirby_wide.h"   // (inhale) this game's pause background and bars at the picture's width, its movies at 16:9
 #include "driver_faults.h"
@@ -1816,10 +1817,8 @@ std::unordered_map<uint64_t, std::unique_ptr<PipeEntry>> pipelines;   // (the re
 // (longshot) Pipelines made ahead of their first draw by the load at a program's create call (vk_programs.cpp), by their keys.
 // `pipelines` is the replay's own and has no lock, so a background job puts what it made here and
 // the draw's lookup takes it the first time it asks for that key (graphics_pipeline)
-std::mutex kept_ready_mu;
-std::unordered_map<uint64_t, VkPipeline> kept_ready;
-std::atomic<size_t> kept_ready_n{0};
-std::unordered_map<uint64_t, const Program*> kept_for;   // (inhale, kept_ready_mu) the program object each was built for
+kirby::ReadyPipelines<Program> kept_ready;   // (inhale) each ready pipeline belongs to one program object
+std::unordered_map<uint64_t, uint64_t> kirby_taken;   // (inhale) replay only, index into pipelines, never a handle
 int64_t st_draws, st_skipped, st_dispatches, st_passes, st_mesh, st_pending_skips, st_waits;
 // (longshot) skips by the line that made them, reported with the frame statistics (draw_skip_report)
 namespace {
@@ -3331,6 +3330,10 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool open_s
     // (a record with variant 0 and no answers or questions stands for the variant nothing bound makes: a list converted from records
     // that hold no texture answers has those; a program without textures has variant 0 already, and is found as it is)
     const auto plain = [](const StateRec& r) { return !r.variant && !r.nanswers && !r.nquestions; };
+    // (inhale) Overflowing texture questions leave only the original variant in the list.
+    const auto recover = [](const StateRec& r) {
+        return r.variant && !r.nanswers && !r.nquestions && !r.mesh && r.code[0] && r.code[1] && !r.code[2] && !r.code[3];
+    };
     std::vector<size_t> variant_of;   // (a record of each variant the cache lacks)
     size_t plain_wanted = 0;
     {
@@ -3378,6 +3381,9 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool open_s
     std::unordered_map<uint64_t, const Program*> plain_of;   // (by program key: the variant nothing bound makes)
     for (size_t i = 0; i < variant_of.size(); i++)
         if (made_plain[i]) plain_of.emplace(want[rec_program[variant_of[i]]].key, made_plain[i]);
+    // (inhale) Give complete records (including the player's) priority. Only try an incomplete
+    // record still missing after all translators have joined, at most once per program and variant.
+    std::set<std::pair<uint64_t, uint64_t>> tried;
     size_t noted_n = 0, no_variant = 0, noted_mesh = 0, noted_fallback = 0, noted_plain = 0, added = 0;
     auto s = std::make_unique<NvnState>();
     for (size_t i = 0; i < recs.size(); i++) {
@@ -3389,6 +3395,10 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool open_s
             const auto it = plain_of.find(key);
             p = it != plain_of.end() ? it->second : program_find_plain(key);
             noted_plain += p != nullptr;
+        }
+        if (!p && recover(r) && tried.emplace(key, r.variant).second) {  // (inhale)
+            p = seed_integer_variant_of(r.code, r.vattr, r.color_types, r.variant);
+            if (p) variants_made++;
         }
         if (!p) {
             no_variant++;
@@ -3413,7 +3423,7 @@ void state_list_prepare(void (*progress)(size_t done, size_t total), bool open_s
     logf("vk: state list: %zu pipelines (%zu shipped, version %d), %zu programs (%zu translated now, %zu with stages not in the seed), "
          "%zu variants by their textures (%zu made), %zu by nothing bound (%zu made), %zu noted (%zu native mesh, %zu mesh fallback, "
          "%zu by nothing bound), %zu whose program variant was not made, in %.1f s", recs.size(), shipped, shipped_version, want.size(),
-         made.load(), missing.load(), variant_of.size() - plain_wanted, variants_made.load(), plain_wanted, plain_of.size(), noted_n,
+         made.load(), missing.load(), variant_of.size() - plain_wanted + tried.size(), variants_made.load(), plain_wanted, plain_of.size(), noted_n,
          noted_mesh, noted_fallback, noted_plain, no_variant, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     // (longshot, ported from Hookshot 0824d761, NotRexed) Only new notes take the marker that every note's pipeline is in the
     // pipeline cache (precompile_covers_notes): they are added here without their pipelines, and precompile_run builds them. It
@@ -3684,6 +3694,20 @@ uint64_t pipeline_key(const Program& p, const NvnState& s, const Targets& at, Vk
     return pipeline_key(key_inputs(p, s, at, topo));
 }
 
+// (inhale) Only match different unused divisors when taking an already prepared graphics pipeline.
+uint64_t kirby_ready_key(const Program& p, const NvnState& s, const Targets& at, VkPrimitiveTopology topo, uint64_t raw) {
+    if (p.mesh || p.fallback || p.rt_gi || p.rt_refl || at.n < 0 || at.n > 8) return raw;
+    return kirby::active_stream_key(key_inputs(p, s, at, topo));
+}
+PipeEntry* kirby_taken_entry(uint64_t active_own, uint64_t raw, const Program& p) {
+    const auto alias = kirby_taken.find(active_own);
+    if (alias == kirby_taken.end()) return nullptr;
+    const auto it = pipelines.find(alias->second);
+    if (it == pipelines.end() || it->second->prog.load(std::memory_order_acquire) != &p) return nullptr;
+    kept_ready.clear_deferred(raw);
+    return it->second.get();
+}
+
 bool predicted_key(uint64_t key);   // (the predicted pipelines' keys, below)
 void predicted_use(int how);
 PipeEntry* graphics_pipeline(const Program& p, const NvnState& s, const Targets& at, VkPrimitiveTopology topo, const uint8_t color_types[8]) {
@@ -3767,16 +3791,14 @@ PipeEntry* graphics_pipeline(const Program& p, const NvnState& s, const Targets&
                     break;
                 }
             const uint64_t base_key = pipeline_key(p, s, at, topo);
-            PipeEntry* fast_pe = fast_l1_pe;
-            if (!fast_pe) {
-                if (auto m = mine.find(key); m != mine.end()) fast_pe = m->second;
-                else if (auto it = pipelines.find(key); it != pipelines.end()) fast_pe = it->second.get();
-            }
-            PipeEntry* base_pe = base_l1_pe;
-            if (!base_pe) {
-                if (auto m = mine.find(base_key); m != mine.end()) base_pe = m->second;
-                else if (auto it = pipelines.find(base_key); it != pipelines.end()) base_pe = (mine[base_key] = it->second.get());
-            }
+            const auto known = [&](uint64_t k) -> PipeEntry* {  // (inhale) the diagnostic mode also needs the right owner
+                if (auto m = mine.find(mix(k, (uint64_t)(uintptr_t)&p)); m != mine.end()) return m->second;
+                const auto it = pipelines.find(k);
+                if (it == pipelines.end() || it->second->prog.load(std::memory_order_acquire) != &p) return nullptr;
+                return it->second.get();
+            };
+            PipeEntry* fast_pe = fast_l1_pe ? fast_l1_pe : known(key);
+            PipeEntry* base_pe = base_l1_pe ? base_l1_pe : known(base_key);
             pipe_fast_check_record(pf_st, p, at, eds_mask, key, base_key, fast_pe, base_pe, fast_l1_pe != nullptr);
             key = base_key;
             if (base_pe) {
@@ -3819,6 +3841,10 @@ PipeEntry* graphics_pipeline(const Program& p, const NvnState& s, const Targets&
         return FINE_X(FC_PIPE_MAP, 1), remember(m->second);
     }
     PROF_EXACT();   // (new to this thread, or new: rare, and a pipeline made can take milliseconds)
+    // (inhale) A ready entry taken earlier for this same program, with other unused streams.
+    const uint64_t raw = key, active = kirby_ready_key(p, s, at, topo, raw);
+    const uint64_t active_own = mix(active, (uint64_t)(uintptr_t)&p);
+    if (auto* e = kirby_taken_entry(active_own, raw, p)) return remember(mine[own] = e);
     auto it = pipelines.find(key);
     if (it != pipelines.end()) {   // (inhale) made for another object of the same key: this one's own
         const Program* made_for = it->second->prog.load(std::memory_order_acquire);
@@ -3830,33 +3856,23 @@ PipeEntry* graphics_pipeline(const Program& p, const NvnState& s, const Targets&
             key = own, own_key = true;
             it = pipelines.find(key);
         }
-    } else if (kept_ready_n.load(std::memory_order_acquire)) {   // (inhale) one made ahead for another object: this one's own
-        std::lock_guard kl(kept_ready_mu);
-        if (const auto f = kept_for.find(key); f != kept_for.end() && f->second != &p) key = own, own_key = true;
-        if (own_key) it = pipelines.find(key);
+    } else if (kept_ready.size() && kept_ready.foreign(active, p)) {   // (inhale) another program's handle
+        key = own, own_key = true;
+        it = pipelines.find(key);
     }
     if (it != pipelines.end()) return remember(mine[own] = it->second.get());
     pcache_init();
     PipeEntry* e = pipelines.emplace(key, std::make_unique<PipeEntry>()).first->second.get();
     e->prog.store(&p, std::memory_order_release);   // (inhale)
-    if (kept_ready_n.load(std::memory_order_acquire)) {   // (made at its program's create call: ready, as one the precompile built)
-        VkPipeline kept = VK_NULL_HANDLE;
+    if (kept_ready.size()) {   // (inhale) made at its program's create call
         bool deferred = false;
-        {
-            std::lock_guard kl(kept_ready_mu);
-            if (const auto k = kept_ready.find(key); k != kept_ready.end()) {
-                kept = k->second;
-                deferred = !kept;
-                kept_ready.erase(k);
-                kept_for.erase(key);   // (inhale)
-                kept_ready_n.store(kept_ready.size(), std::memory_order_release);
-            }
-        }
+        const VkPipeline kept = kept_ready.take(active, raw, p, deferred);  // (inhale) the creating object's only
         if (kept) {
             e->pipeline = kept;
             e->ready.store(true, std::memory_order_release);
             census.pipes_taken++;
-            return remember(e);
+            kirby_taken[active_own] = key;   // (inhale) one owner, also found with different unused streams
+            return remember(mine[own] = e);
         }
         // The loader yielded this noted state to first use. Try its cache before queuing a build.
         if (deferred && dev.vk13.pipelineCreationCacheControl) {
@@ -14752,7 +14768,8 @@ void precompile_at_create(void (*progress)(size_t done, size_t total)) {
                     if (!note_key_holds(p, *note)) continue;
                     bool cold = false;
                     // (from the caches alone, as a load at a create call: what none has is made when it is first drawn)
-                    if (const VkPipeline pl = pipeline_from_caches(p, *note, &cold)) pass->kept_pipes += pipeline_keep_ready(r.key, pl, &p), built++;   // (inhale: for p)
+                    if (built && pipeline_ready_for(r.key, p, *note)) { built++; continue; }   // (inhale) already held for p
+                    if (const VkPipeline pl = pipeline_from_caches(p, *note, &cold)) pass->kept_pipes += pipeline_keep_ready(r.key, pl, p, *note), built++;   // (inhale: for p)
                     else pass->kept_cold++, left++;
                 }
                 // (longshot) Every noted pipeline of the variant made here: its vertex and fragment modules have done their
@@ -16547,22 +16564,18 @@ VkPipeline compute_pipeline_by_module_id(const Program& p, const uint8_t* id, ui
     return made ? pl : VK_NULL_HANDLE;
 }
 void pipeline_defer(uint64_t key) {
-    std::lock_guard lk(kept_ready_mu);
-    kept_ready.try_emplace(key, VK_NULL_HANDLE);
-    kept_ready_n.store(kept_ready.size(), std::memory_order_release);
+    kept_ready.defer(key);   // (inhale) keep a deferred key separate from the owners
 }
-bool pipeline_keep_ready(uint64_t key, VkPipeline pl, const Program* built_for) {
+bool pipeline_ready_for(uint64_t key, const Program& p, const PipeNote& note) {
+    // (inhale) Avoid a duplicate cache probe for a handle the same loader has already kept.
+    const auto active = kirby_ready_key(p, note.s, note_targets(note), (VkPrimitiveTopology)note.topo, key);
+    return kept_ready.already_kept(active, key, p);
+}
+bool pipeline_keep_ready(uint64_t key, VkPipeline pl, const Program& built_for, const PipeNote& note) {
     if (!pl) return false;
-    {
-        std::lock_guard lk(kept_ready_mu);
-        auto [it, inserted] = kept_ready.try_emplace(key, pl);
-        if (inserted || !it->second) {
-            it->second = pl;
-            if (built_for) kept_for[key] = built_for;   // (inhale: graphics_pipeline gives it to that object only)
-            kept_ready_n.store(kept_ready.size(), std::memory_order_release);
-            return true;
-        }
-    }
+    // (inhale) The same in-memory lookup as the draw. Keep the note's original key on disk.
+    const auto active = kirby_ready_key(built_for, note.s, note_targets(note), (VkPrimitiveTopology)note.topo, key);
+    if (kept_ready.keep(active, key, built_for, pl)) return true;
     vkDestroyPipeline(dev.device, pl, nullptr);
     return false;
 }
