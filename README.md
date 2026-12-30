@@ -325,6 +325,8 @@ cargo test --workspace --locked            # the builder's own tests
 `inhale-builder dev image`, `dev lift`, `dev compile` and the other `dev` commands run the build's steps one at a time
 for development (`dev sites` places the hook sites of `game/sites/` in an image and says where each one is).
 `docs/design.md` says how far each gets today and which switches help when one stops.
+To test how well extra pipeline layouts cover a later recording, see
+[Trying more layouts locally](docs/dev/reference/pipeline-states.md#trying-more-layouts-locally).
 
 ### Following Longshot
 

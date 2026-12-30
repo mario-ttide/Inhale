@@ -32,6 +32,31 @@ records, `HKSTATE2`; `MAGIC` and `SIZE` are version 1's), convert or re-record e
 merge (`pipelines.rs`) with it. `scripts/pipeline_states.py` is a developer tool, not part of the build: `add` and `check`
 above, and the pipeline tour, run it.
 
+## Trying more layouts locally
+
+`scripts/kirby_pipeline_candidates.py` is an optional experiment for developers. Given a local shader seed and
+one or more recorded version 2 lists, it ranks observed layouts for the vertex/fragment pairs in the seed.
+Use trusted files from the same build. Start with a report, leaving out a later recording to see how many
+previously unseen layouts the predictions cover.
+
+```sh
+python -I -B scripts/kirby_pipeline_candidates.py --seed "$game/data/inhale_shaders.bin" \
+    "$game/data/inhale_pipeline_states_shipped.bin" --holdout "$later"
+```
+
+Additional recorded lists go after the shipped list. `--layouts` sets the number considered per group (1 to 12,
+default 6). A pair can draw on more than one group. Lower it to spend less time and space preparing guesses.
+The optional holdout supplies no examples. A match counts a shader pair with the same topology, samples, depth
+and colour targets, used vertex attributes and stream divisors. Two stricter counts show how many also match
+the texture variant and how many have a byte-identical record. Only a playthrough can tell which waits this saves.
+
+To try the result, add `--out work/expanded.bin`. It writes a new file containing the distinct inputs followed
+by the candidates and refuses to replace an existing file. In a disposable standalone development build with
+a fresh private cache, use that file as `data/inhale_pipeline_states_shipped.bin`. Keep the original elsewhere.
+Run `inhale-builder dev prepare "$scratch" --compile-shaders most` on that build. Compare the state list and
+precompile counts with a separate run using the original list. The extra states can take substantial time and
+disk space. Keep the experiment out of a player's build and never submit guesses as a recording.
+
 ## The pipeline tour
 
 `scripts/pipeline_tour.py` plays the game unattended on Linux through the [control bridge](control-bridge.md) and

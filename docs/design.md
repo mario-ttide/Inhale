@@ -4096,3 +4096,28 @@ before (`Some(Game)` for `None`) and passes after. Each of the gate, the staging
 `RomfsDir::None`, undone, fails one of them. `cargo test -p build-driver` and `-p inhale-builder` pass. **Not
 checked.** A build from the real .nup, the game started without it, the launcher's window (its gate is the check the
 second test runs).
+
+### 2026-12-30 - Trying layouts before shader translation
+
+Kirby's pass with output mask `0x17ff7` writes to five colour targets. Its fifth has an R8UI view. The seed can
+give the vertex and fragment stages without the draw's target types. `vk_shader.cpp` uses the written types to
+identify a graphics program, and `vk_predict.cpp` predicts pipelines for programs already translated. A layout
+from a recorded draw can supply the missing type earlier, through `vk_draw.cpp`'s `state_list_prepare`.
+
+The optional [developer script](dev/reference/pipeline-states.md#trying-more-layouts-locally) uses only pairs
+the seed names. It ranks recorded draws with the same vertex stage and output mask. For the five-target pass
+it also tries the same vertex input mask, falling back to the same occupied slots if a layout has at least two
+observations. Each guess copies a whole draw state. Texture answers stay with their own pair, with the plain
+variant as the fallback. The build, release lists and renderer are unchanged.
+
+**Checked.** `tests/test_kirby_pipeline_candidates.py` exercises the seed reader, ranking and separation of
+texture answers and held-out records on synthetic data. With one local v0.9.1 seed and only the shipped list
+as input, six layouts per group added 86,341 guesses. Of 1,443 unseen eligible layouts in a separate recording,
+246 matched, 135 also matched the texture variant and 29 had a byte-identical record. These are counts of
+layouts on one route. The driver can merge or split them, and a guess can cost preparation time without ever
+being used in play.
+
+**Cost.** Two Windows `dev prepare` runs on one RTX 5080 with `--compile-shaders most` and separate empty
+Inhale caches built 9,732 and 96,073 noted graphics pipelines. The Vulkan pipeline cache grew from 114.5 to
+712.0 MiB. Of the expanded list's notes, 68,374 used the plain variant. Both runs reported 44 unavailable
+program variants and one failed seed translation. The driver cache was shared. Frame times were not measured.
